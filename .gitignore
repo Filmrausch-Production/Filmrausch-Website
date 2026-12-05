@@ -3,3 +3,4 @@ db.php
 vendor/
 .DS_Store
 Thumbs.db
+.vs
