@@ -1,0 +1,62 @@
+<?php
+// admin/api_blocks.php
+require_once '../includes/db.php';
+require_once 'auth.php';
+
+if (!isset($pdo)) {
+    echo json_encode(['success' => false, 'message' => 'Datenbankverbindung nicht verfügbar.']);
+    exit;
+}
+
+header('Content-Type: application/json');
+$method = $_SERVER['REQUEST_METHOD'];
+
+// === 1. BAUM LESEN (GET) ===
+if ($method === 'GET') {
+    $page_id = isset($_GET['page_id']) ? (int)$_GET['page_id'] : 0;
+    
+    if (!$page_id) {
+        echo json_encode(['success' => false, 'message' => 'Keine Seiten-ID übergeben.']);
+        exit;
+    }
+
+    try {
+        $stmt = $pdo->prepare("SELECT content_json FROM pages WHERE id = ?");
+        $stmt->execute([$page_id]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        
+        // Den gespeicherten String direkt als JSON parsen und zurückgeben
+        $tree = !empty($row['content_json']) ? json_decode($row['content_json'], true) : [];
+        echo json_encode(['success' => true, 'data' => $tree]);
+    } catch (Exception $e) {
+        echo json_encode(['success' => false, 'message' => 'Datenbankfehler: ' . $e->getMessage()]);
+    }
+    exit;
+}
+
+// === 2. BAUM SPEICHERN (POST) ===
+if ($method === 'POST') {
+    $data = json_decode(file_get_contents('php://input'), true);
+    $page_id = (int)($data['page_id'] ?? 0);
+    $tree = $data['tree'] ?? [];
+
+    if (!$page_id) {
+        echo json_encode(['success' => false, 'message' => 'Fehler: Keine Seiten-ID übergeben.']);
+        exit;
+    }
+
+    try {
+        // Den gesamten Baum in einen JSON-String verwandeln
+        $json_string = json_encode($tree, JSON_UNESCAPED_UNICODE);
+        
+        $stmt = $pdo->prepare("UPDATE pages SET content_json = ? WHERE id = ?");
+        $stmt->execute([$json_string, $page_id]);
+        
+        echo json_encode(['success' => true]);
+    } catch (Exception $e) {
+        echo json_encode(['success' => false, 'message' => 'Datenbankfehler: ' . $e->getMessage()]);
+    }
+    exit;
+}
+
+echo json_encode(['success' => false, 'message' => 'Ungültige Anfrage.']);

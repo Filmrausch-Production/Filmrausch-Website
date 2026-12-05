@@ -1,0 +1,32 @@
+video_player.php
+{"video_url": "url", "cover_image": "sMediaId", "video_title": "text"}
+
+contact_form.php
+{"title": "text", "subTitle": "text"}
+
+cta.php
+{"btn_text": "text", "btn_link": "url", "is_outline": "checkbox"}
+
+gallery.php
+{"images": "mMediaId", "gallery_title": "text", "gallery_desc": "textarea"}
+
+page_header.php
+{"page_title": "text", "page_subtitle": "text"}
+
+project_card.php
+{"project_title": "text", "project_desc": "textarea", "image_url": "sMediaId", "project_link": "text"}
+
+statement.php
+{"title": "text", "text": "textarea"}
+
+testimonial.php
+{"quote": "textarea", "author": "text", "role": "text"}
+
+text_block.php
+{"title": "text", "content": "textarea"}
+
+text_image_split.php
+{"image_url": "sMediaId ", "image_alt": "text", "title": "text", "content_html": "textarea"}
+
+project_grid.php
+{"limit": "number", "featured_only": "checkbox"}

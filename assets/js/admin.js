@@ -1,0 +1,793 @@
+let initialFormState = ""; // Speichert den Urzustand des Formulars
+
+// Generiert einen String aus allen aktuellen Formulardaten
+function getFormState() {
+  const form = document.getElementById("projectForm");
+  const formData = new FormData(form);
+  return new URLSearchParams(formData).toString();
+}
+
+// === NEUE MEDIA & GALERIE LOGIK ===
+
+// Lädt alle Bild-Daten in den Speicher, damit wir IDs zu Bildern machen können
+async function fetchMediaDataSilently() {
+    if (allMediaData.length > 0) return;
+    try {
+        const res = await fetch('api_media.php?action=get_media');
+        const json = await res.json();
+        if (json.success) allMediaData = json.data;
+    } catch(e) {}
+}
+
+function setGalleryImages(mediaIdsArray) {
+    document.getElementById('formGalleryJson').value = JSON.stringify(mediaIdsArray);
+    
+    // Automatisch das erste Bild zum Cover machen, falls keins gesetzt ist
+    const coverInput = document.getElementById('formCoverImageId');
+    if (!coverInput.value && mediaIdsArray.length > 0) {
+        coverInput.value = mediaIdsArray[0];
+    } else if (coverInput.value && !mediaIdsArray.includes(parseInt(coverInput.value))) {
+        coverInput.value = mediaIdsArray.length > 0 ? mediaIdsArray[0] : '';
+    }
+    
+    renderProjectGallery();
+}
+
+function setProjectCover(id) {
+    document.getElementById('formCoverImageId').value = id;
+    renderProjectGallery();
+}
+
+function removeProjectImage(id) {
+    let galleryIds = [];
+    try { galleryIds = JSON.parse(document.getElementById('formGalleryJson').value) || []; } catch(e) {}
+    
+    // Bild aus dem JSON-Array entfernen
+    galleryIds = galleryIds.filter(imgId => imgId != id);
+    document.getElementById('formGalleryJson').value = JSON.stringify(galleryIds);
+    
+    // Falls das Cover-Bild gelöscht wurde, ein neues zuweisen
+    if (document.getElementById('formCoverImageId').value == id) {
+        document.getElementById('formCoverImageId').value = galleryIds.length > 0 ? galleryIds[0] : '';
+    }
+    
+    renderProjectGallery();
+}
+
+// Zeichnet die visuelle Galerie im Modal
+function renderProjectGallery() {
+    const grid = document.getElementById('projectGalleryGrid');
+    const galleryInput = document.getElementById('formGalleryJson').value;
+    const coverInput = document.getElementById('formCoverImageId').value;
+    
+    grid.innerHTML = '';
+    let galleryIds = [];
+    try { galleryIds = JSON.parse(galleryInput) || []; } catch(e) {}
+    
+    if (galleryIds.length === 0) {
+        grid.innerHTML = '<p class="td-muted text-sm" style="grid-column: 1 / -1;">Noch keine Bilder ausgewählt.</p>';
+        return;
+    }
+
+    galleryIds.forEach(id => {
+        const media = allMediaData.find(m => m.id == id);
+        if (!media) return; 
+
+        const isCover = (id == coverInput);
+        const coverBadge = isCover ? '<div class="badge-cover">Cover</div>' : '';
+        
+        const div = document.createElement('div');
+        div.className = 'admin-gallery-item';
+        div.innerHTML = `
+            ${coverBadge}
+            <img src="../uploads/media/${media.filename}" alt="${media.alt_text || ''}" loading="lazy">
+            <div class="admin-gallery-actions">
+                <button type="button" class="admin-btn-outline admin-btn-small" style="padding: 4px 8px; font-size: 0.7rem;" onclick="setProjectCover(${id})">Als Cover</button>
+                <button type="button" class="btn-remove-gallery-img" onclick="removeProjectImage(${id})">✕</button>
+            </div>
+        `;
+        grid.appendChild(div);
+    });
+}
+
+// === MODAL ÖFFNEN (UPDATE) ===
+async function openModal(id) {
+    // 1. Zuerst die Mediathek heimlich laden, damit die Galerie-Bilder gerendert werden können
+    await fetchMediaDataSilently(); 
+    
+    const modal = document.getElementById("projectModal");
+    const form = document.getElementById("projectForm");
+    const titleEl = document.getElementById("modalTitle");
+    const creditContainer = document.getElementById("creditContainer");
+
+    // Formular-Reset
+    form.reset();
+    creditContainer.innerHTML = "";
+    
+    document.getElementById('formCoverImageId').value = '';
+    document.getElementById('formGalleryJson').value = '';
+    document.getElementById('projectGalleryGrid').innerHTML = '';
+
+    if (id === "new") {
+        document.getElementById("formVisible").checked = false;
+        document.getElementById("formFeatured").checked = false;
+        document.getElementById("formSlug").value = "";
+        titleEl.innerText = "Neues Projekt";
+        document.getElementById("projectId").value = "";
+        addCredit(); 
+        
+        initialFormState = getFormState();
+        modal.classList.add("active");
+    } else {
+        titleEl.innerText = "Projekt lädt...";
+        modal.classList.add("active");
+
+        try {
+            const response = await fetch(`manage_projects.php?action=get_project&id=${id}`);
+            const result = await response.json();
+
+            if (result.success) {
+                const data = result.data;
+                titleEl.innerText = "Projekt bearbeiten";
+                document.getElementById("projectId").value = data.id;
+                document.getElementById("formTitle").value = data.title;
+                document.getElementById("formDesc").value = data.description;
+                document.getElementById("formVideo").value = data.video_url;
+                document.getElementById("formVisible").checked = (data.is_visible == 1);
+                document.getElementById("formFeatured").checked = (data.is_featured == 1);
+                document.getElementById("formSlug").value = data.slug;
+
+                // Media setzen und die neue visuelle Galerie rendern
+                if (data.cover_image_id) document.getElementById('formCoverImageId').value = data.cover_image_id;
+                if (data.gallery_json && data.gallery_json !== '[]') {
+                    document.getElementById('formGalleryJson').value = data.gallery_json;
+                }
+                renderProjectGallery();
+
+                // Credits auflösen
+                let credits = [];
+                try { credits = JSON.parse(data.credits) || []; } catch (e) {}
+                if (credits.length === 0) {
+                    addCredit();
+                } else {
+                    credits.forEach((c) => addCreditWithValue(c.role, c.name));
+                }
+
+                initialFormState = getFormState();
+            } else {
+                alert(result.message);
+                closeModal();
+            }
+        } catch (error) {
+            console.error("Ladefehler:", error);
+            alert("Ladefehler: Bitte schaue in die Konsole.");
+        }
+    }
+}
+
+function closeModal() {
+  document.getElementById("projectModal").classList.remove("active");
+}
+
+// === UX: EINZELFELD-AKTIVIERUNG ===
+const projectForm = document.getElementById("projectForm");
+if (projectForm) {
+  projectForm.addEventListener("click", function (e) {
+    if (
+      e.target.classList.contains("admin-input") &&
+      e.target.hasAttribute("readonly")
+    ) {
+      e.target.removeAttribute("readonly");
+    }
+  });
+}
+
+// === CREDITS LOGIK ===
+function addCredit() {
+  addCreditWithValue("", "");
+}
+
+function addCreditWithValue(role, name) {
+  const container = document.getElementById("creditContainer");
+  const row = document.createElement("div");
+  row.className = "credit-row";
+
+  row.innerHTML = `
+        <input type="text" name="credit_role[]" placeholder="Rolle (z.B. Regie)" class="admin-input" value="${role}" required readonly>
+        <input type="text" name="credit_name[]" placeholder="Name" class="admin-input" value="${name}" required readonly>
+        <button type="button" class="btn-remove-credit" onclick="removeCredit(this)">✕</button>
+    `;
+  container.appendChild(row);
+
+  // Nach dem Hinzufügen einer Zeile prüfen, ob sich der Status geändert hat
+  if (document.getElementById("projectModal").classList.contains("active")) {
+    document.getElementById("projectForm").dispatchEvent(new Event("input"));
+  }
+}
+
+function removeCredit(buttonElement) {
+  buttonElement.closest(".credit-row").remove();
+  // Nach dem Löschen einer Zeile den Status aktualisieren
+  document.getElementById("projectForm").dispatchEvent(new Event("input"));
+}
+
+// === AJAX SPEICHER-LOGIK ===
+async function saveProject() {
+  const form = document.getElementById("projectForm");
+  if (!form.reportValidity()) return;
+
+  const currentState = getFormState();
+  if (currentState === initialFormState) {
+    location.reload();
+    return;
+  }
+
+  const formData = new FormData(form);
+  formData.append("action", "save_project");
+
+  if (document.getElementById("projectId").value !== "") {
+    formData.append("update_id", document.getElementById("projectId").value);
+  }
+
+  const saveBtn = document.getElementById("saveBtn");
+  saveBtn.innerText = "Speichert...";
+
+  try {
+    const response = await fetch("manage_projects.php", {
+      method: "POST",
+      body: formData,
+    });
+    const result = await response.json();
+
+    if (result.success) {
+      location.reload();
+    } else {
+      alert("Fehler: " + result.message);
+      saveBtn.innerText = "Speichern";
+    }
+  } catch (error) {
+    console.error("Error:", error);
+    alert("Kritischer Fehler beim Speichern.");
+    saveBtn.innerText = "Speichern";
+  }
+}
+
+// === LÖSCHEN LOGIK (mit Server-Cleanup) ===
+async function deleteProject(id) {
+  if (
+    confirm(
+      "Achtung: Möchtest du dieses Projekt inkl. aller Bilder wirklich unwiderruflich löschen?",
+    )
+  ) {
+    const formData = new FormData();
+    formData.append("action", "delete_project");
+    formData.append("id", id);
+
+    try {
+      const response = await fetch("manage_projects.php", {
+        method: "POST",
+        body: formData,
+      });
+      const result = await response.json();
+
+      if (result.success) {
+        location.reload();
+      } else {
+        alert("Fehler beim Löschen: " + result.message);
+      }
+    } catch (error) {
+      console.error("Lösch-Fehler:", error);
+      alert("Kritischer Fehler beim Löschen des Projekts.");
+    }
+  }
+}
+
+const formTitle = document.getElementById("formTitle");
+const formSlug = document.getElementById("formSlug");
+
+// === AUTO-SLUG GENERATOR (Nur für neue Projekte) ===
+if (formTitle && formSlug) {
+  formTitle.addEventListener("input", function () {
+    if (document.getElementById("projectId").value === "") {
+      let slug = this.value
+        .toLowerCase()
+        .replace(/[äÄ]/g, "ae")
+        .replace(/[öÖ]/g, "oe")
+        .replace(/[üÜ]/g, "ue")
+        .replace(/[ß]/g, "ss")
+        .replace(/[^a-z0-9\s-]/g, "") // Sonderzeichen entfernen
+        .replace(/\s+/g, "-") // Leerzeichen durch Bindestriche
+        .replace(/-+/g, "-"); // Doppelte Bindestriche verhindern
+      formSlug.value = slug;
+    }
+  });
+}
+
+// === MEDIA MANAGER LOGIK ===
+let currentMediaConfig = { mode: "single", onSelect: null };
+let selectedMediaIds = [];
+let allMediaData = [];
+let isMediaEditMode = false;
+
+function openMediaManager(config) {
+  currentMediaConfig = {
+    mode: config.mode || "single",
+    onSelect: config.onSelect,
+  };
+  selectedMediaIds = config.selected || [];
+  isMediaEditMode = false;
+  document.getElementById("mediaModalBody").classList.remove("is-editing");
+  document.getElementById("mediaToggleEditBtn").innerText =
+    "Galerie bearbeiten";
+  document.getElementById("mediaManagerTitle").innerText =
+    config.mode === "multiple"
+      ? "Medienbibliothek (Mehrfachauswahl)"
+      : "Bild auswählen";
+  updateMediaUI();
+  document.getElementById("mediaManagerModal").classList.add("active");
+  loadMedia();
+}
+
+function closeMediaManager() {
+  document.getElementById("mediaManagerModal").classList.remove("active");
+  selectedMediaIds = [];
+  isMediaEditMode = false;
+  document.getElementById("mediaModalBody").classList.remove("is-editing");
+  document.getElementById("mediaToggleEditBtn").innerText =
+    "Galerie bearbeiten";
+  document.getElementById("mediaSearchInput").value = "";
+  document.getElementById("mediaSortSelect").value = "newest";
+  document.getElementById("mediaSelectionTools").style.display = "none";
+  updateMediaUI();
+}
+
+function toggleMediaEditMode() {
+  isMediaEditMode = !isMediaEditMode;
+  const body = document.getElementById("mediaModalBody");
+  const btn = document.getElementById("mediaToggleEditBtn");
+
+  if (isMediaEditMode) {
+    body.classList.add("is-editing");
+    btn.innerText = "Bearbeiten beenden";
+    // Im Edit-Modus schalten wir immer auf Multi-Select um, damit man mehrere Bilder updaten kann
+  } else {
+    body.classList.remove("is-editing");
+    btn.innerText = "Galerie bearbeiten";
+    // Zurücksetzen der Auswahl, falls wir in einem Single-Mode waren
+    if (currentMediaConfig.mode === "single" && selectedMediaIds.length > 1) {
+      selectedMediaIds = [selectedMediaIds[0]];
+    }
+  }
+  updateMediaUI();
+}
+
+async function loadMedia() {
+  const grid = document.getElementById("mediaGalleryGrid");
+  grid.innerHTML = '<p style="color:white;">Lade Bilder...</p>';
+  try {
+    const res = await fetch("api_media.php?action=get_media");
+    const json = await res.json();
+
+    if (json.success) {
+      // 1. Daten in der globalen Variable speichern
+      allMediaData = json.data;
+
+      // 2. Den Renderer aufrufen (dieser baut das HTML und ruft am Ende updateMediaUI() auf)
+      renderMedia();
+    }
+  } catch (e) {
+    grid.innerHTML = '<p style="color:red;">Fehler beim Laden.</p>';
+  }
+}
+
+async function uploadMediaFiles(input) {
+  if (!input.files || input.files.length === 0) return;
+  const files = Array.from(input.files);
+  const uploadBtn = document.getElementById("mediaUploadBtn");
+
+  uploadBtn.classList.add("is-uploading");
+  let uploadedCount = 0;
+
+  for (let file of files) {
+    uploadedCount++;
+    uploadBtn.innerText = `Lädt hoch... (${uploadedCount} von ${files.length})`;
+
+    const formData = new FormData();
+    formData.append("action", "upload");
+    formData.append("file", file);
+
+    try {
+      await fetch("api_media.php", { method: "POST", body: formData });
+    } catch (e) {
+      console.error("Upload-Fehler bei", file.name);
+    }
+  }
+
+  uploadBtn.classList.remove("is-uploading");
+  uploadBtn.innerText = "+ Bilder hochladen (auch mehrere gleichzeitig)";
+  input.value = "";
+  loadMedia();
+}
+
+function toggleMediaSelection(id) {
+  // Wenn wir nicht bearbeiten und im Single-Mode sind, wird getauscht. Sonst addiert.
+  if (!isMediaEditMode && currentMediaConfig.mode === "single") {
+    if (selectedMediaIds.includes(id)) {
+      selectedMediaIds = [];
+    } else {
+      selectedMediaIds = [id];
+    }
+  } else {
+    const index = selectedMediaIds.indexOf(id);
+    if (index === -1) {
+      selectedMediaIds.push(id);
+    } else {
+      selectedMediaIds.splice(index, 1);
+    }
+  }
+  updateMediaUI();
+}
+
+function updateMediaUI() {
+  // Toolbar ein/ausblenden: Sichtbar im Edit-Modus ODER wenn Bilder für eine Galerie ausgewählt werden (Multi-Mode)
+  const selectionTools = document.getElementById("mediaSelectionTools");
+  if (selectionTools) {
+    if (isMediaEditMode || currentMediaConfig.mode === "multiple") {
+      selectionTools.style.display = "flex";
+    } else {
+      selectionTools.style.display = "none";
+    }
+  }
+  // 1. Grid-Markierungen aktualisieren
+  document
+    .querySelectorAll(".media-item")
+    .forEach((el) => el.classList.remove("selected"));
+  selectedMediaIds.forEach((id) => {
+    const el = document.getElementById(`media-item-${id}`);
+    if (el) el.classList.add("selected");
+  });
+
+  // 2. Action Bar unten aktualisieren
+  const insertBtn = document.getElementById("mediaSelectBtn");
+  if (selectedMediaIds.length === 0) {
+    insertBtn.innerText = "Bild(er) einfügen";
+    insertBtn.disabled = true;
+    insertBtn.style.opacity = "0.5";
+  } else {
+    insertBtn.innerText =
+      selectedMediaIds.length > 1
+        ? `${selectedMediaIds.length} Bilder einfügen`
+        : "Bild einfügen";
+    insertBtn.disabled = false;
+    insertBtn.style.opacity = "1";
+  }
+
+  // 3. Sidebar (Nur im Edit-Modus relevant)
+  if (!isMediaEditMode || selectedMediaIds.length === 0) {
+    // Sidebar Inhalt verstecken/leeren, CSS kümmert sich um das generelle display:none
+    return;
+  }
+
+  const isMulti = selectedMediaIds.length > 1;
+  document.getElementById("mediaSidebarTitle").innerText = isMulti
+    ? `${selectedMediaIds.length} Bilder bearbeiten`
+    : "Bilddetails";
+
+  // Smart Metadata Merging
+  let sharedAlt = null;
+  let sharedComment = null;
+  let first = true;
+
+  selectedMediaIds.forEach((id) => {
+    const item = allMediaData.find((m) => m.id === id);
+    if (item) {
+      if (first) {
+        sharedAlt = item.alt_text || "";
+        sharedComment = item.comment || "";
+        first = false;
+      } else {
+        if (sharedAlt !== (item.alt_text || "")) sharedAlt = "...";
+        if (sharedComment !== (item.comment || "")) sharedComment = "...";
+      }
+    }
+  });
+
+  document.getElementById("mediaAltText").value = sharedAlt;
+  document.getElementById("mediaComment").value = sharedComment;
+
+  if (isMulti) {
+    document.getElementById("mediaSidebarPreview").style.display = "none";
+    document.getElementById("mediaSidebarMultiIcon").style.display = "flex";
+  } else {
+    const media = allMediaData.find((m) => m.id === selectedMediaIds[0]);
+    document.getElementById("mediaSidebarPreview").style.display = "block";
+    document.getElementById("mediaSidebarPreview").src =
+      `../uploads/media/${media.filename}`;
+    document.getElementById("mediaSidebarMultiIcon").style.display = "none";
+  }
+}
+
+async function updateMediaDetails() {
+  if (selectedMediaIds.length === 0) return;
+  const btn = document.getElementById("mediaSaveBtn");
+  btn.innerText = "Speichert...";
+
+  const altText = document.getElementById("mediaAltText").value;
+  const comment = document.getElementById("mediaComment").value;
+
+  const requests = selectedMediaIds.map((id) => {
+    const formData = new FormData();
+    formData.append("action", "update_media");
+    formData.append("id", id);
+    // Wenn das Feld auf "..." steht, wurde es nicht verändert, also nicht überschreiben
+    if (altText !== "...") formData.append("alt_text", altText);
+    if (comment !== "...") formData.append("comment", comment);
+    return fetch("api_media.php", { method: "POST", body: formData });
+  });
+
+  try {
+    await Promise.all(requests);
+    // Lokale Daten updaten
+    selectedMediaIds.forEach((id) => {
+      const m = allMediaData.find((x) => x.id === id);
+      if (m) {
+        if (altText !== "...") m.alt_text = altText;
+        if (comment !== "...") m.comment = comment;
+      }
+    });
+    btn.innerText = "Gespeichert!";
+    setTimeout(() => (btn.innerText = "Speichern"), 2000);
+
+    // Grid neu laden, damit die Hover-Infos aktualisiert werden
+    loadMedia();
+  } catch (e) {
+    alert("Fehler beim Speichern.");
+    btn.innerText = "Speichern";
+  }
+}
+
+async function deleteSingleMedia(id, event) {
+  event.stopPropagation(); // Verhindert, dass das Bild markiert wird, wenn man das X klickt
+  if (
+    !confirm(
+      "Bild wirklich löschen? Es wird von allen Seiten und Projekten entfernt!",
+    )
+  )
+    return;
+
+  const formData = new FormData();
+  formData.append("action", "delete_media");
+  formData.append("id", id);
+
+  try {
+    const res = await fetch("api_media.php", {
+      method: "POST",
+      body: formData,
+    });
+    const json = await res.json();
+    if (json.success) {
+      // Aus der Auswahl entfernen, falls es markiert war
+      selectedMediaIds = selectedMediaIds.filter((selId) => selId !== id);
+      loadMedia();
+    } else {
+      alert(json.message);
+    }
+  } catch (e) {
+    alert("Fehler beim Löschen.");
+  }
+}
+
+function confirmMediaSelection() {
+  if (selectedMediaIds.length > 0 && currentMediaConfig.onSelect) {
+    const payload =
+      currentMediaConfig.mode === "single"
+        ? selectedMediaIds[0]
+        : selectedMediaIds;
+    currentMediaConfig.onSelect(payload);
+    closeMediaManager();
+  }
+}
+
+let currentViewMode = "grid";
+
+function toggleMediaViewMode() {
+  currentViewMode = currentViewMode === "grid" ? "list" : "grid";
+  document.getElementById("mediaSelectionTools").style.display = isMediaEditMode
+    ? "flex"
+    : "none";
+  renderMedia();
+}
+
+function renderMedia() {
+  const grid = document.getElementById("mediaGalleryGrid");
+  const searchQuery = document
+    .getElementById("mediaSearchInput")
+    .value.toLowerCase();
+  const sortValue = document.getElementById("mediaSortSelect").value;
+
+  // 1. Filtern (Suche nach Dateiname, Alt-Text, Tags oder Kommentar)
+  let filteredData = allMediaData.filter((m) => {
+    const str =
+      `${m.filename} ${m.alt_text || ""} ${m.tags || ""} ${m.comment || ""}`.toLowerCase();
+    return str.includes(searchQuery);
+  });
+
+  // 2. Sortieren
+  filteredData.sort((a, b) => {
+    if (sortValue === "name_asc") return a.filename.localeCompare(b.filename);
+    if (sortValue === "name_desc") return b.filename.localeCompare(a.filename);
+    if (sortValue === "oldest")
+      return new Date(a.created_at) - new Date(b.created_at);
+    // Default: newest
+    return new Date(b.created_at) - new Date(a.created_at);
+  });
+
+  // 3. Ansicht umschalten
+  if (currentViewMode === "list") {
+    grid.classList.add("list-view");
+  } else {
+    grid.classList.remove("list-view");
+  }
+
+  // 4. HTML bauen
+  grid.innerHTML = "";
+  if (filteredData.length === 0) {
+    grid.innerHTML = '<p class="empty-state-text">Keine Bilder gefunden.</p>';
+    return;
+  }
+
+  filteredData.forEach((media) => {
+    const div = document.createElement("div");
+    div.className = "media-item";
+    if (selectedMediaIds.includes(media.id)) div.classList.add("selected");
+    div.id = `media-item-${media.id}`;
+
+    div.onclick = () => {
+      toggleMediaSelection(media.id);
+    };
+    /*
+        let clickTimer = null;
+
+        // Die smarte Klick-Erkennung über event.detail
+        div.onclick = (event) => {
+            clearTimeout(clickTimer);
+            
+            if (event.detail === 1) {
+                // Erster Klick: Wir warten kurz (250ms), ob ein zweiter folgt.
+                // 250ms ist der Sweet-Spot, damit es sich nicht träge anfühlt.
+                clickTimer = setTimeout(() => {
+                    toggleMediaSelection(media.id);
+                }, 300);
+            } else if (event.detail === 2) {
+                // Zweiter Klick: Der Browser erkennt das automatisch als echten Doppelklick!
+                if (currentViewMode !== 'list') {
+                    openMediaLightbox(media.filename, event);
+                }
+            }
+        };
+/**/
+
+    const deleteBtn = `<button class="media-delete-btn" onclick="deleteSingleMedia(${media.id}, event)">✕</button>`;
+
+    if (currentViewMode === "list") {
+      div.onclick = () => toggleMediaSelection(media.id);
+      // === LAYOUT FÜR LISTENANSICHT (Detailliert) ===
+      const dateStr = new Date(media.created_at).toLocaleDateString("de-DE", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+      const altText = media.alt_text
+        ? media.alt_text
+        : '<span class="empty">-</span>';
+      const commentText = media.comment
+        ? media.comment
+        : '<span class="empty">-</span>';
+      const tagsText = media.tags ? media.tags : '<span class="empty">-</span>';
+
+      const listDetails = `
+                <div class="media-list-details">
+                    <div class="list-col"><strong>${media.filename}</strong><small>${dateStr}</small></div>
+                    <div class="list-col"><em>Notiz:</em> ${commentText}</div>
+                    <div class="list-col"><em>Alt-Text:</em> ${altText}</div>
+                    <div class="list-col"><em>Tags:</em> ${tagsText}</div>
+                </div>
+            `;
+
+      div.innerHTML = `<img src="../uploads/media/${media.filename}" alt="${media.alt_text}" loading="lazy" onclick="openMediaLightbox('${media.filename}', event)">${listDetails}${deleteBtn}`;
+    } else {
+      // === LAYOUT FÜR GRIDANSICHT (Kompakt) ===
+      const tagsHtml = media.tags
+        ? `<span style="opacity: 0.5; font-size: 0.8em; margin-left:10px;">[${media.tags}]</span>`
+        : "";
+      const hoverInfo = `<div class="media-hover-info"><strong>${media.comment || "Keine Notiz"}</strong> <span>${media.filename} ${tagsHtml}</span></div>`;
+
+      div.ondblclick = (event) => openMediaLightbox(media.filename, event);
+
+      div.innerHTML = `<img src="../uploads/media/${media.filename}" alt="${media.alt_text}" loading="lazy" ondblclick="openMediaLightbox('${media.filename}', event)">${hoverInfo}${deleteBtn}`;
+    }
+
+    grid.appendChild(div);
+  });
+  updateMediaUI();
+}
+
+function selectAllMedia() {
+  // Wählt alle aktuell SICHTBAREN (gefilterten) Bilder aus
+  const items = document.querySelectorAll(".media-gallery .media-item");
+  selectedMediaIds = Array.from(items).map((el) =>
+    parseInt(el.id.replace("media-item-", "")),
+  );
+  updateMediaUI();
+}
+
+function deselectAllMedia() {
+  selectedMediaIds = [];
+  updateMediaUI();
+}
+
+function invertMediaSelection() {
+  const items = document.querySelectorAll(".media-gallery .media-item");
+  const visibleIds = Array.from(items).map((el) =>
+    parseInt(el.id.replace("media-item-", "")),
+  );
+
+  const hiddenSelectedIds = selectedMediaIds.filter(
+    (id) => !visibleIds.includes(id),
+  );
+
+  const newlySelectedVisibleIds = visibleIds.filter(
+    (id) => !selectedMediaIds.includes(id),
+  );
+
+  selectedMediaIds = [...hiddenSelectedIds, ...newlySelectedVisibleIds];
+  updateMediaUI();
+}
+
+function openMediaLightbox(filename, event) {
+  event.stopPropagation();
+  document.getElementById("mediaLightboxImage").src =
+    `../uploads/media/${filename}`;
+  document.getElementById("mediaLightboxModal").style.display = "flex";
+}
+
+// === QUICK-TOGGLE FÜR STATUS & FEATURED ===
+async function toggleProjectStatus(id, field, element) {
+    const formData = new FormData();
+    formData.append('action', 'toggle_status');
+    formData.append('id', id);
+    formData.append('field', field);
+
+    // Optional: Visuelles Feedback während des Ladens (z.B. Transparenz verringern)
+    element.style.opacity = '0.5';
+
+    try {
+        const response = await fetch('manage_projects.php', { method: 'POST', body: formData });
+        const result = await response.json();
+
+        if (result.success) {
+            if (field === 'is_visible') {
+                // Online / Entwurf Badge umschalten
+                if (element.classList.contains('admin-badge-online')) {
+                    element.classList.replace('admin-badge-online', 'admin-badge-draft');
+                    element.innerText = 'Entwurf';
+                } else {
+                    element.classList.replace('admin-badge-draft', 'admin-badge-online');
+                    element.innerText = 'Online';
+                }
+            } else if (field === 'is_featured') {
+                // Stern umschalten
+                element.classList.toggle('active');
+            }
+        } else {
+            alert('Fehler beim Ändern des Status: ' + result.message);
+        }
+    } catch (error) {
+        console.error("Status Toggle Error:", error);
+        alert('Kritischer Fehler beim Umschalten.');
+    } finally {
+        element.style.opacity = '1';
+    }
+}

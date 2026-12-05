@@ -1,0 +1,346 @@
+.editor-wrapper {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  margin: -40px;
+  background: var(--navy);
+  overflow: hidden;
+}
+
+.editor-topbar {
+  height: 60px;
+  background: rgba(0, 0, 0, 0.4);
+  border-bottom: 1px solid rgba(223, 202, 155, 0.1);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 20px;
+  flex-shrink: 0;
+}
+
+.editor-main {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}
+
+.component-drag-btn {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: white;
+  padding: 15px;
+  border-radius: 4px;
+  cursor: grab;
+  text-align: left;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.component-drag-btn:hover {
+  border-color: var(--gold);
+  background: rgba(223, 202, 155, 0.05);
+}
+
+.editor-canvas-container {
+  flex: 1;
+  padding: 40px;
+  overflow-y: auto;
+}
+
+.editor-canvas {
+  max-width: 1200px;
+  margin: 0 auto;
+  min-height: 500px;
+  border: 2px dashed rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.editor-canvas.is-empty::before {
+  content: "Ziehe Blöcke hierher, um die Seite aufzubauen";
+  display: block;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.3);
+  margin-top: 200px;
+  font-style: italic;
+}
+
+.editor-canvas:not(.is-empty)::before {
+  display: none;
+}
+
+.editor-block-wrapper {
+  position: relative;
+  box-sizing: border-box;
+  border: 2px solid transparent;
+  border-radius: 4px;
+  transition: all 0.2s ease;
+  margin-bottom: 2px;
+}
+
+.editor-block-wrapper:hover {
+  border-color: var(--gold);
+}
+
+.editor-block-wrapper:hover > .editor-block-overlay {
+  opacity: 1;
+}
+
+.editor-block-wrapper:hover:has(.editor-dropzone) > .editor-dropzone {
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.editor-block-wrapper:hover > .editor-dropzone {
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.editor-block-wrapper.sortable-ghost {
+  opacity: 0.5;
+  background: var(--navy);
+  border: 2px dashed var(--gold);
+  min-height: 80px;
+}
+
+.editor-block-wrapper.sortable-ghost .editor-block-preview {
+  display: none;
+}
+
+.editor-block-wrapper.is-editing {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px rgba(223, 202, 155, 0.3);
+}
+
+.editor-block-wrapper.is-atom > .editor-dropzone {
+  display: none;
+}
+
+.editor-block-wrapper > .editor-block-overlay:hover {
+  z-index: 100;
+}
+
+.editor-block-wrapper:hover:has(.editor-block-wrapper:hover):not(
+    :has(> .editor-block-overlay:hover)
+  )
+  > .editor-block-overlay {
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+
+.editor-block-preview {
+  min-height: 50px;
+  pointer-events: none;
+}
+
+.editor-block-overlay {
+  position: absolute;
+  top: 0px;
+  left: 0px;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: calc(100%);
+  background: rgba(10, 17, 24, 0.85);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
+  opacity: 0;
+  z-index: 50;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.6);
+  transition:
+    opacity 0.2s ease,
+    visibility 0.2s ease;
+  transition-delay: 0s;
+}
+
+.editor-block-overlay span {
+  line-height: 1;
+  display: inline-block;
+  color: white;
+  font-size: 0.8rem;
+  font-weight: bold;
+  margin-right: auto;
+}
+
+.editor-dropzone {
+  min-height: 50px;
+  padding: 5px;
+  transition: all 0.2s ease;
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+}
+
+.block-toolbar {
+  background: rgba(0, 0, 0, 0.3);
+  padding: 10px 15px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  cursor: grab;
+}
+
+.block-toolbar:active {
+  cursor: grabbing;
+}
+
+.block-title {
+  color: var(--gold);
+  font-size: 0.9rem;
+  font-weight: bold;
+  pointer-events: none;
+}
+
+.block-form {
+  padding: 20px;
+}
+
+.sortable-ghost {
+  opacity: 0.4;
+  border: 2px dashed var(--gold);
+}
+
+.editor-properties-panel {
+  width: 350px;
+  background: rgba(0, 0, 0, 0.25);
+  border-left: 1px solid rgba(223, 202, 155, 0.1);
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+.properties-header {
+  padding: 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.properties-body {
+  padding: 20px;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.properties-footer {
+  padding: 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.component-add-btn {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  color: white;
+  padding: 12px 15px;
+  border-radius: 4px;
+  cursor: grab;
+  text-align: left;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 5px;
+  font-size: 0.9rem;
+}
+
+.component-add-btn:hover {
+  border-color: var(--gold);
+  background: rgba(223, 202, 155, 0.1);
+}
+
+.component-add-btn:active {
+  cursor: grabbing;
+  background: rgba(223, 202, 155, 0.15);
+}
+
+body.is-dragging .editor-dropzone {
+  background: rgba(255, 255, 255, 0.02);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+body.is-dragging .editor-dropzone.sortable-dragover {
+  border-color: var(--gold);
+  background: rgba(223, 202, 155, 0.1);
+  box-shadow: 0 0 10px rgba(223, 202, 155, 0.2) inset;
+}
+
+.category-header {
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  margin: 25px 0 10px 0;
+  padding-bottom: 5px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  pointer-events: none;
+  font-weight: 600;
+}
+
+.category-header:first-child {
+  margin-top: 0;
+}
+
+body.is-dragging .editor-dropzone {
+  background: rgba(255, 255, 255, 0.02);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+body.is-dragging .editor-dropzone.sortable-dragover {
+  border-color: var(--gold);
+  background: rgba(223, 202, 155, 0.1);
+  box-shadow: 0 0 10px rgba(223, 202, 155, 0.2) inset;
+}
+
+.editor-dropzone:empty::before {
+  content: "Elemente hierher ziehen";
+  display: flex;
+  width: 100%;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.2);
+  font-size: 0.8rem;
+  pointer-events: none;
+}
+
+.editor-dropzone.is-fullscreen {
+  min-height: 85vh !important;
+}
+
+.canvas-frame-header,
+.canvas-frame-footer {
+  pointer-events: none;
+  user-select: none;
+  opacity: 0.8;
+}
+
+.canvas-frame-header {
+  margin-bottom: 40px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.canvas-frame-footer {
+  margin-top: 40px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.canvas-frame-header .navbar {
+  position: relative !important;
+  transform: none !important;
+  left: auto !important;
+  right: auto !important;
+  top: auto !important;
+  z-index: 1 !important;
+  border-radius: 8px;
+  background: var(--navy);
+}

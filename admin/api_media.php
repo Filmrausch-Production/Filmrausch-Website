@@ -1,0 +1,97 @@
+<?php
+// admin/api_media.php
+require_once '../includes/db.php';
+require_once 'auth.php'; // Schutz, damit nur Admins Bilder hochladen können
+
+if (!isset($pdo)) {
+    echo json_encode(['success' => false, 'message' => 'Datenbankverbindung nicht verfügbar.']);
+    exit;
+}
+
+header('Content-Type: application/json');
+
+$action = $_REQUEST['action'] ?? '';
+
+// === 1. BILD HOCHLADEN ===
+if ($action === 'upload' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!isset($_FILES['file']) || $_FILES['file']['error'] !== UPLOAD_ERR_OK) {
+        echo json_encode(['success' => false, 'message' => 'Upload-Fehler.']);
+        exit;
+    }
+
+    $file = $_FILES['file'];
+    $allowed_types = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+
+    if (!in_array($file['type'], $allowed_types)) {
+        echo json_encode(['success' => false, 'message' => 'Nur JPG, PNG, WEBP und GIF erlaubt.']);
+        exit;
+    }
+
+    $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+    $original_name = pathinfo($file['name'], PATHINFO_FILENAME);
+
+    $clean_name = preg_replace('/[^a-z0-9_-]/', '-', strtolower($original_name));
+    $clean_name = preg_replace('/-+/', '-', $clean_name);
+    $clean_name = trim($clean_name, '-');
+
+    $timestamp = date('Ymd-His');
+
+    $filename = $clean_name . '_' . $timestamp . '.' . $ext;
+
+    $upload_dir = '../uploads/media/';
+    if (!is_dir($upload_dir)) mkdir($upload_dir, 0755, true);
+
+    if (move_uploaded_file($file['tmp_name'], $upload_dir . $filename)) {
+        $stmt = $pdo->prepare("INSERT INTO media (filename, alt_text, comment) VALUES (?, '', '')");
+        $stmt->execute([$filename]);
+
+        echo json_encode(['success' => true, 'media_id' => $pdo->lastInsertId(), 'filename' => $filename]);
+    } else {
+        echo json_encode(['success' => false, 'message' => 'Dateisystem-Fehler.']);
+    }
+    exit;
+}
+
+// === 2. BILDER ABRUFEN ===
+if ($action === 'get_media' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    $stmt = $pdo->query("SELECT * FROM media ORDER BY created_at DESC");
+    $media = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    echo json_encode(['success' => true, 'data' => $media]);
+    exit;
+}
+
+// === 3. METADATEN UPDATEN ===
+if ($action === 'update_media' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $id = (int)$_POST['id'];
+    $alt_text = trim($_POST['alt_text'] ?? '');
+    $comment = trim($_POST['comment'] ?? '');
+    $tags = $_POST['tags'] ?? '';
+
+    $stmt = $pdo->prepare("UPDATE media SET alt_text = ?, comment = ?, tags = ? WHERE id = ?");
+    $stmt->execute([$alt_text, $comment, $tags, $id]);
+
+    echo json_encode(['success' => true]);
+    exit;
+}
+
+// === 4. BILD LÖSCHEN ===
+if ($action === 'delete_media' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $id = (int)$_POST['id'];
+
+    $stmt = $pdo->prepare("SELECT filename FROM media WHERE id = ?");
+    $stmt->execute([$id]);
+    $filename = $stmt->fetchColumn();
+
+    if ($filename) {
+        $filepath = '../uploads/media/' . $filename;
+        if (file_exists($filepath)) unlink($filepath); // Datei vom Server löschen
+
+        $pdo->prepare("DELETE FROM media WHERE id = ?")->execute([$id]);
+        echo json_encode(['success' => true]);
+    } else {
+        echo json_encode(['success' => false, 'message' => 'Bild nicht gefunden.']);
+    }
+    exit;
+}
+
+echo json_encode(['success' => false, 'message' => 'Ungültige Aktion.']);

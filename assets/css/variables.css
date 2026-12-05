@@ -1,0 +1,12 @@
+:root {
+  --navy: #0a1118;
+  --red: #5b0e14;
+  --alert-red: #d63031;
+  --gold: #dfca9b;
+  --orange: #f39c12;
+  --green: #2ecc71;
+  --white: #e8ecef;
+  --diashow-speed: 1.2s;
+  --font-heading: "Work Sans", sans-serif;
+  --font-body: "Work Sans", sans-serif;
+}
