@@ -286,6 +286,12 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
         case 'text':
             $textHtml = (string)($content['html'] ?? '');
             if ($textHtml !== '') {
+                // Falls der Text-Block direkt per Magic Link (z. B. {{description}}) ohne <p>-Tags befüllt wurde,
+                // umschließen wir ihn sauber mit <p>, damit Zeilenhöhe & Typografie identisch zu Quill sind.
+                $rawHtmlField = (string)($rawContent['html'] ?? '');
+                if ($rawHtmlField !== '' && strpos($rawHtmlField, '<') === false) {
+                    $textHtml = '<p>' . $textHtml . '</p>';
+                }
                 $html .= '<div' . $classString . '>' . $textHtml . '</div>';
             }
             break;
@@ -359,7 +365,13 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
                 ob_start();
                 $project_title      = (string)($projectRow['title'] ?? '');
                 $project_desc       = (string)($projectRow['description'] ?? '');
-                $image_url          = $projectRow['cover_image_id'] ?? null;
+                $poster_image_id    = $projectRow['poster_image_id'] ?? null;
+                $cover_image_id     = $projectRow['cover_image_id'] ?? null;
+                $image_url          = $poster_image_id ?: $cover_image_id;
+                $release_year       = $projectRow['release_year'] ?? null;
+                $duration           = $projectRow['duration'] ?? null;
+                $category           = $projectRow['category'] ?? null;
+                $gallery_json       = $projectRow['gallery_json'] ?? null;
                 $project_link       = !empty($projectRow['slug'])
                     ? '/screening-room.php?project=' . rawurlencode((string)$projectRow['slug'])
                     : '#';
@@ -368,6 +380,43 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
                 $html .= ob_get_clean();
             } elseif ($isPreview) {
                 $html .= '<div style="padding: 22px; text-align: center; border: 1px dashed rgba(223,202,155,0.45); border-radius: 6px; background: rgba(223,202,155,0.04); color: var(--gold); font-size: 0.9rem;">🎬 Projekt-Karte (Projekt-ID angeben oder in Query Loop ziehen)</div>';
+            }
+            break;
+
+        case 'projectCredits':
+            $creditsData = null;
+            $rawSource   = trim((string)($rawContent['credits_source'] ?? ''));
+            $projectId   = $content['project_id'] ?? null;
+
+            if ($rawSource !== '') {
+                $creditsData = $content['credits_source'] ?? '';
+            } elseif ($projectId !== null && $projectId !== '' && is_numeric($projectId) && (int)$projectId > 0) {
+                if (!empty($current_context['id']) && (int)$current_context['id'] === (int)$projectId && array_key_exists('credits', $current_context)) {
+                    $creditsData = $current_context['credits'];
+                } elseif (isset($pdo) && $pdo instanceof PDO) {
+                    $stmt = $pdo->prepare('SELECT `credits` FROM `projects` WHERE `id` = ? LIMIT 1');
+                    $stmt->execute([(int)$projectId]);
+                    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+                    $creditsData = $row['credits'] ?? null;
+                }
+            } elseif (array_key_exists('credits', $current_context)) {
+                // Automatische Übernahme aus dem aktuellen Query-Loop-Datensatz
+                $creditsData = $current_context['credits'];
+            }
+
+            $renderedCredits = '';
+            if ($creditsData !== null && $creditsData !== '') {
+                ob_start();
+                $credits_data          = $creditsData;
+                $extra_credits_classes = implode(' ', $safeClasses);
+                include __DIR__ . '/components/project_credits.php';
+                $renderedCredits = ob_get_clean();
+            }
+
+            if ($renderedCredits !== '') {
+                $html .= $renderedCredits;
+            } elseif ($isPreview) {
+                $html .= '<div style="padding: 16px; text-align: center; border: 1px dashed rgba(223,202,155,0.45); border-radius: 6px; background: rgba(223,202,155,0.04); color: var(--gold); font-size: 0.85rem;">🎬 Projekt-Credits (im Query Loop automatisch oder Projekt-ID wählen)</div>';
             }
             break;
 

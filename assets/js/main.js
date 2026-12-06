@@ -69,14 +69,16 @@ function scrollToFrame(frameNumber) {
 const hamburger = document.getElementById('hamburger');
 const navbarLinks = document.getElementById('navbar-links');
 
-hamburger.addEventListener('click', () => {
-    hamburger.classList.toggle('open');
-    navbarLinks.classList.toggle('open');
-});
+if (hamburger && navbarLinks) {
+    hamburger.addEventListener('click', () => {
+        hamburger.classList.toggle('open');
+        navbarLinks.classList.toggle('open');
+    });
+}
 
 function closeMenu() {
-    hamburger.classList.remove('open');
-    navbarLinks.classList.remove('open');
+    if (hamburger) hamburger.classList.remove('open');
+    if (navbarLinks) navbarLinks.classList.remove('open');
 }
 
 function handleContactClick(e) {
@@ -101,15 +103,17 @@ function scrollToContact() {
 // === Sound Button ===
 const soundBtn = document.getElementById('sound-btn');
 let isMuted = true;
-soundBtn.addEventListener('click', () => {
-    isMuted = !isMuted;
-    video.muted = isMuted;
-    if(isMuted) {
-        soundBtn.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg> [ Sound An ]`;
-    } else {
-        soundBtn.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg> [ Sound Aus ]`;
-    }
-});
+if (soundBtn && video) {
+    soundBtn.addEventListener('click', () => {
+        isMuted = !isMuted;
+        video.muted = isMuted;
+        if(isMuted) {
+            soundBtn.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg> [ Sound An ]`;
+        } else {
+            soundBtn.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg> [ Sound Aus ]`;
+        }
+    });
+}
 
 // === Projekt Daten für dynamischen Text ===
 const projectData = [
@@ -136,7 +140,7 @@ const projectData = [
 ];
 
 // === Klickbares Carousel, Swipe & Hover Diashow ===
-const cards = Array.from(document.querySelectorAll('.project-card'));
+const cards = Array.from(document.querySelectorAll('#carousel .project-card'));
 const dotsContainer = document.getElementById('dots-container');
 let currentIndex = 0;
 let carouselInterval;
@@ -248,35 +252,89 @@ function closeMobileInfo() {
     startInterval();
 }
 
-updateCarousel();
-startInterval();
+if (cards.length > 0 && dotsContainer) {
+    updateCarousel();
+    startInterval();
+}
 
 const carouselEl = document.getElementById('carousel');
         
-carouselEl.addEventListener('mouseenter', () => {
-    isHovering = true;
-    clearInterval(carouselInterval); 
-});
-carouselEl.addEventListener('mouseleave', () => {
-    isHovering = false;
-    startInterval(); 
-});
+if (carouselEl) {
+    carouselEl.addEventListener('mouseenter', () => {
+        isHovering = true;
+        clearInterval(carouselInterval); 
+    });
+    carouselEl.addEventListener('mouseleave', () => {
+        isHovering = false;
+        startInterval(); 
+    });
+}
 
 let touchStartX = 0;
 let touchEndX = 0;
 
-carouselEl.addEventListener('touchstart', (e) => {
-    touchStartX = e.changedTouches[0].screenX;
-    isHovering = true; 
-    clearInterval(carouselInterval);
-}, {passive: true});
+if (carouselEl) {
+    carouselEl.addEventListener('touchstart', (e) => {
+        touchStartX = e.changedTouches[0].screenX;
+        isHovering = true; 
+        clearInterval(carouselInterval);
+    }, {passive: true});
 
-carouselEl.addEventListener('touchend', (e) => {
-    touchEndX = e.changedTouches[0].screenX;
-    isHovering = false;
-    handleSwipe();
-    startInterval();
-}, {passive: true});
+    carouselEl.addEventListener('touchend', (e) => {
+        touchEndX = e.changedTouches[0].screenX;
+        isHovering = false;
+        handleSwipe();
+        startInterval();
+    }, {passive: true});
+}
+
+// === Dynamische Hover-Diashow für CMS Projekt-Karten (data-gallery) ===
+function initCompProjectCardSlideshow() {
+    document.querySelectorAll('.comp-project-card[data-gallery]').forEach((card) => {
+        if (card.dataset.slideshowBound === '1') return;
+        card.dataset.slideshowBound = '1';
+
+        const imgLayer = card.querySelector('.card-image');
+        if (!imgLayer) return;
+
+        let gallery = [];
+        try {
+            gallery = JSON.parse(card.getAttribute('data-gallery') || '[]');
+        } catch (e) {
+            gallery = [];
+        }
+        if (!Array.isArray(gallery) || gallery.length === 0) return;
+
+        const defaultBg = imgLayer.getAttribute('data-default-bg') || '';
+        let timerId = null;
+
+        card.addEventListener('mouseenter', () => {
+            if (window.innerWidth <= 768) return;
+            let idx = 0;
+            const speedStr = getComputedStyle(document.documentElement).getPropertyValue('--diashow-speed').trim() || '1.2s';
+            const speedMs = (parseFloat(speedStr) || 1.2) * 1000;
+
+            imgLayer.style.backgroundImage = `url('${gallery[idx]}')`;
+            idx = (idx + 1) % gallery.length;
+
+            if (gallery.length > 1) {
+                timerId = setInterval(() => {
+                    imgLayer.style.backgroundImage = `url('${gallery[idx]}')`;
+                    idx = (idx + 1) % gallery.length;
+                }, speedMs);
+            }
+        });
+
+        card.addEventListener('mouseleave', () => {
+            if (timerId) {
+                clearInterval(timerId);
+                timerId = null;
+            }
+            imgLayer.style.backgroundImage = defaultBg ? `url('${defaultBg}')` : '';
+        });
+    });
+}
+initCompProjectCardSlideshow();
 
 function handleSwipe() {
     const threshold = 40; 

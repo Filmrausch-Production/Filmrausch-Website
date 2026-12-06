@@ -19,6 +19,7 @@ const MAGIC_LINK_FIELD_TYPES = [
   "url",
   "number",
   "textarea",
+  "wysiwyg",
   "sMediaId",
   "mMediaId",
 ];
@@ -289,13 +290,20 @@ function pickDefaultMagicLink(context, fieldKey, fieldType) {
       return `{{${fieldKey}}}`;
     }
     // 2. Sinnvolle Typ-Präferenz innerhalb der aktuellen Tabelle (ohne hartcodierte Pflicht)
-    if (fieldType === "sMediaId" && loopOpts["{{cover_image_id}}"]) {
-      return "{{cover_image_id}}";
+    if (fieldKey === "credits_source" && loopOpts["{{credits}}"]) {
+      return "{{credits}}";
+    }
+    if (fieldType === "sMediaId") {
+      if (loopOpts["{{poster_image_id}}"]) return "{{poster_image_id}}";
+      if (loopOpts["{{cover_image_id}}"]) return "{{cover_image_id}}";
     }
     if (fieldType === "mMediaId" && loopOpts["{{gallery_json}}"]) {
       return "{{gallery_json}}";
     }
-    if (fieldType === "textarea" && loopOpts["{{description}}"]) {
+    if (
+      (fieldType === "textarea" || fieldType === "wysiwyg") &&
+      loopOpts["{{description}}"]
+    ) {
       return "{{description}}";
     }
     if (fieldType === "url" && loopOpts["{{slug}}"]) {
@@ -1141,22 +1149,24 @@ function openBlockEditor(blockId) {
           case "url":
           case "number": {
             const inputType = type === "url" ? "text" : type;
-            const autoLoopPlaceholder =
-              data.type === "projectCard" &&
-              key === "project_id" &&
+            const isAutoLoopProjectField =
+              ((data.type === "projectCard" && key === "project_id") ||
+                (data.type === "projectCredits" &&
+                  (key === "credits_source" || key === "project_id"))) &&
               magicContext &&
-              magicContext.inLoop
-                ? 'placeholder="Automatisch aus Query Loop"'
-                : "";
+              magicContext.inLoop;
+            const autoLoopPlaceholder = isAutoLoopProjectField
+              ? 'placeholder="Automatisch aus Query Loop"'
+              : "";
             formFields += `<input type="${inputType}" id="input_content_${key}" class="admin-input" ${autoLoopPlaceholder} value="${escapeHtml(val)}" oninput="autoSaveBlockData('${blockId}')">`;
             if (
-              data.type === "projectCard" &&
-              key === "project_id" &&
+              ((data.type === "projectCard" && key === "project_id") ||
+                (data.type === "projectCredits" && key === "credits_source")) &&
               magicContext &&
               magicContext.inLoop &&
               !val
             ) {
-              formFields += `<small class="magic-link-hint is-connected">🔁 Lädt automatisch das jeweilige Projekt aus dem übergeordneten Query Loop.</small>`;
+              formFields += `<small class="magic-link-hint is-connected">🔁 Lädt automatisch die Daten des jeweiligen Projekts aus dem übergeordneten Query Loop.</small>`;
             }
             break;
           }
@@ -1268,7 +1278,7 @@ function openBlockEditor(blockId) {
   if (data.schema.content) {
     for (const [key, typeDef] of Object.entries(data.schema.content)) {
       const type = typeof typeDef === "object" ? typeDef.type : typeDef;
-      if (type === "wysiwyg") {
+      if (type === "wysiwyg" && document.getElementById(`editor_${key}`)) {
         const quill = new Quill(`#editor_${key}`, {
           theme: "snow",
           modules: {
