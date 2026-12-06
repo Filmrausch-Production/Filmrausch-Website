@@ -643,3 +643,160 @@ body.is-dragging .editor-dropzone.sortable-dragover {
   border-left-color: var(--gold);
   color: rgba(223, 202, 155, 0.85);
 }
+
+/* === ETAPPE C: MODULARES KARUSSELL MIT DUAL-DROPZONE IM EDITOR === */
+
+.editor-carousel-shell {
+  display: flex;
+  gap: 32px;
+  padding: 16px;
+  align-items: center;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.editor-carousel-shell.carousel-max-1200 {
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.editor-carousel-shell.pos-none {
+  flex-direction: column;
+}
+
+.editor-carousel-shell.pos-none .editor-carousel-info-col {
+  display: none;
+}
+
+.editor-carousel-shell.pos-right {
+  flex-direction: row;
+}
+
+.editor-carousel-shell.pos-left {
+  flex-direction: row-reverse;
+}
+
+.editor-carousel-shell.pos-bottom {
+  flex-direction: column;
+}
+
+.editor-carousel-main-col {
+  flex: 1.2;
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.editor-carousel-info-col {
+  flex: 0.8;
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.editor-carousel-shell.pos-bottom .editor-carousel-info-col {
+  max-width: 800px;
+}
+
+.editor-carousel-heading {
+  font-family: var(--font-heading);
+  color: var(--gold);
+  font-size: 2.1rem;
+  margin-bottom: 18px;
+  text-align: center;
+  width: 100%;
+}
+
+.editor-slot-caption {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  color: rgba(223, 202, 155, 0.55);
+  margin-bottom: 6px;
+  align-self: flex-start;
+  pointer-events: none;
+}
+
+.editor-carousel-slides-dz {
+  width: 100%;
+  min-height: 220px;
+}
+
+.editor-carousel-slides-dz:empty::before {
+  content: "Slide-Elemente hierher ziehen (z. B. Projekt-Karte, Bild oder Flex-Box)";
+}
+
+.editor-carousel-info-dz {
+  width: 100%;
+  min-height: 160px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-color: rgba(223, 202, 155, 0.28);
+  background: rgba(0, 0, 0, 0.15);
+}
+
+.editor-carousel-info-dz:empty::before {
+  content: "Begleit-Elemente hierher ziehen (z. B. Projekt-Credits & Text-Block)";
+}
+
+.editor-carousel-dots {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 16px;
+  pointer-events: none;
+}
+
+/* 3D Coverflow Vorschau im Editor (sobald Query-Loop-Wiederholungen vorhanden sind) */
+.editor-carousel-shell.carousel-3d .editor-carousel-slides-dz:has(.carousel-ghost-slide) {
+  position: relative;
+  min-height: 450px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  perspective: 1000px;
+  overflow: hidden;
+}
+
+.editor-carousel-shell.carousel-3d .editor-carousel-slides-dz:has(.carousel-ghost-slide) > .editor-block-wrapper {
+  position: relative;
+  z-index: 10;
+  transform: scale(1.03);
+}
+
+.editor-carousel-shell.carousel-3d .editor-carousel-slides-dz .comp-project-card {
+  width: 280px;
+  height: 420px;
+  aspect-ratio: auto;
+}
+
+.editor-carousel-shell.carousel-3d .carousel-ghost-slide.is-next-slide {
+  position: absolute;
+  z-index: 4;
+  opacity: 0.55;
+  transform: translateX(52%) scale(0.85) rotateY(-15deg);
+}
+
+.editor-carousel-shell.carousel-3d .carousel-ghost-slide.is-prev-slide {
+  position: absolute;
+  z-index: 4;
+  opacity: 0.55;
+  transform: translateX(-52%) scale(0.85) rotateY(15deg);
+}
+
+.editor-carousel-shell.carousel-3d .carousel-ghost-slide.is-hidden-slide,
+.editor-carousel-shell.carousel-flat .carousel-ghost-slide {
+  display: none;
+}
+
+/* Statisches Karussell im Editor (mehrere manuelle Blöcke nebeneinander editierbar) */
+.editor-carousel-slides-dz:not(:has(.carousel-ghost-slide)):not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+}

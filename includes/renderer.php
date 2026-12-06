@@ -114,6 +114,116 @@ function sanitizeBlockClasses(array $classesArray): array
 }
 
 /**
+ * Rendert das modulare Karussell (3D Coverflow oder Flacher Slider) inklusive
+ * optionaler Überschrift, Dots und synchronisiertem Begleit-Datenfeld (Rechts / Links / Darunter).
+ */
+function renderCarouselComponent(
+    array $carouselNode,
+    array $slidesHtmlList,
+    array $infoHtmlList = [],
+    array $currentContext = [],
+    array $pageContext = [],
+    bool $isPreview = false
+): string {
+    $rawContent = (isset($carouselNode['content']) && is_array($carouselNode['content']))
+        ? $carouselNode['content']
+        : [];
+    $content = interpolateBlockContent($rawContent, 'carousel', $currentContext, $pageContext, $isPreview);
+
+    $safeClasses = sanitizeBlockClasses(
+        (isset($carouselNode['classes']) && is_array($carouselNode['classes'])) ? $carouselNode['classes'] : []
+    );
+
+    // Default-Stil falls noch keine Stil-Klasse gespeichert war
+    if (!in_array('carousel-3d', $safeClasses, true) && !in_array('carousel-flat', $safeClasses, true)) {
+        $safeClasses[] = 'carousel-3d';
+    }
+
+    $infoPos = (string)($content['info_position'] ?? 'none');
+    if (!in_array($infoPos, ['none', 'right', 'left', 'bottom'], true)) {
+        $infoPos = 'none';
+    }
+
+    $title       = trim((string)($content['title'] ?? ''));
+    $autoplay    = (!isset($content['autoplay']) || !empty($content['autoplay'])) ? '1' : '0';
+    $intervalSec = (isset($content['interval']) && is_numeric($content['interval']) && (int)$content['interval'] > 0)
+        ? (int)$content['interval']
+        : 4;
+    $showDots    = (!isset($content['show_dots']) || !empty($content['show_dots']));
+    $mobileSheet = (!isset($content['mobile_sheet']) || !empty($content['mobile_sheet']));
+
+    $hasInfo = ($infoPos !== 'none' && !empty($infoHtmlList));
+    $effPos  = $hasInfo ? $infoPos : 'none';
+
+    $widgetClasses = array_merge(
+        ['cms-carousel-widget', 'pos-' . $effPos],
+        $safeClasses
+    );
+    if ($hasInfo && $mobileSheet && in_array($effPos, ['right', 'left'], true)) {
+        $widgetClasses[] = 'has-mobile-sheet';
+    }
+
+    $slideCount = count($slidesHtmlList);
+
+    $out  = '<div class="' . implode(' ', $widgetClasses) . '"'
+        . ' data-cms-carousel="1"'
+        . ' data-autoplay="' . $autoplay . '"'
+        . ' data-interval="' . ($intervalSec * 1000) . '"'
+        . ' data-mobile-sheet="' . ($mobileSheet ? '1' : '0') . '">';
+
+    // 1. Hauptspalte: Optionaler Titel + Karussell-Bühne + Punkte-Navigation
+    $out .= '<div class="cms-carousel-main">';
+
+    if ($title !== '') {
+        $out .= '<h2 class="cms-carousel-title">' . htmlspecialchars($title, ENT_QUOTES, 'UTF-8') . '</h2>';
+    }
+
+    $out .= '<div class="cms-carousel-stage"><div class="cms-carousel-track">';
+    foreach ($slidesHtmlList as $idx => $slideHtml) {
+        $stateClass = 'hidden';
+        if ($idx === 0) {
+            $stateClass = 'active';
+        } elseif ($idx === 1) {
+            $stateClass = 'next';
+        } elseif ($idx === $slideCount - 1 && $slideCount > 2) {
+            $stateClass = 'prev';
+        }
+
+        $out .= '<div class="cms-carousel-slide ' . $stateClass . '" data-slide-index="' . $idx . '">'
+            . $slideHtml
+            . '</div>';
+    }
+    $out .= '</div></div>';
+
+    if ($showDots && $slideCount > 1) {
+        $out .= '<div class="cms-carousel-dots">';
+        for ($i = 0; $i < $slideCount; $i++) {
+            $out .= '<button type="button" class="dot' . ($i === 0 ? ' active' : '') . '" data-slide-dot="' . $i . '" aria-label="Eintrag ' . ($i + 1) . '"></button>';
+        }
+        $out .= '</div>';
+    }
+
+    $out .= '</div>'; // .cms-carousel-main
+
+    // 2. Optionale synchronisierte Begleit-Info-Spalte (Rechts / Links / Darunter)
+    if ($hasInfo) {
+        $out .= '<div class="cms-carousel-info">';
+        if ($mobileSheet && in_array($effPos, ['right', 'left'], true)) {
+            $out .= '<button type="button" class="cms-mobile-info-close" aria-label="Details schließen">×</button>';
+        }
+        $out .= '<div class="cms-carousel-info-panels">';
+        foreach ($infoHtmlList as $idx => $infoHtml) {
+            $out .= '<div class="cms-carousel-info-panel' . ($idx === 0 ? ' active' : '') . '" data-info-index="' . $idx . '">'
+                . $infoHtml
+                . '</div>';
+        }
+        $out .= '</div></div>';
+    }
+
+    $out .= '</div>'; // .cms-carousel-widget
+    return $out;
+}
+/**
  * Umschließt wiederholte Query-Loop-Elemente einmalig mit einem Layout-Container (z. B. Flex-Box oder Grid),
  * sodass sämtliche Styling-Optionen des Containers (Spalten, Richtung, Ausrichtung, Gap) auf die Liste wirken.
  */
@@ -210,14 +320,46 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
             break;
 
         case 'carousel':
-            $carouselClasses = implode(' ', array_merge(['carousel-container'], $safeClasses));
-            $html .= '<div class="' . $carouselClasses . '"><div class="carousel-track">';
+            $slidesList   = [];
+            $infoList     = [];
+            $infoChildren = (isset($node['infoChildren']) && is_array($node['infoChildren']))
+                ? $node['infoChildren']
+                : [];
+
             foreach ($children as $child) {
                 if (is_array($child)) {
-                    $html .= renderBlock($child, $current_context, $page_context, $render_options);
+                    $renderedSlide = renderBlock($child, $current_context, $page_context, $render_options);
+                    if ($renderedSlide !== '') {
+                        $slidesList[] = $renderedSlide;
+                    }
                 }
             }
-            $html .= '</div></div>';
+
+            if (!empty($infoChildren)) {
+                if (count($infoChildren) === count($slidesList) && count($slidesList) > 1) {
+                    foreach ($infoChildren as $infoChild) {
+                        $infoList[] = is_array($infoChild)
+                            ? renderBlock($infoChild, $current_context, $page_context, $render_options)
+                            : '';
+                    }
+                } else {
+                    $combinedInfo = '';
+                    foreach ($infoChildren as $infoChild) {
+                        if (is_array($infoChild)) {
+                            $combinedInfo .= renderBlock($infoChild, $current_context, $page_context, $render_options);
+                        }
+                    }
+                    if ($combinedInfo !== '') {
+                        // Statischer Begleit-Block bleibt für alle Slides sichtbar
+                        $countForFill = max(1, count($slidesList));
+                        for ($i = 0; $i < $countForFill; $i++) {
+                            $infoList[] = $combinedInfo;
+                        }
+                    }
+                }
+            }
+
+            $html .= renderCarouselComponent($node, $slidesList, $infoList, $current_context, $page_context, $isPreview);
             break;
 
         case 'queryLoop':
@@ -231,11 +373,48 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
 
             if (!empty($children) && isset($pdo) && $pdo instanceof PDO) {
                 $rows               = executeQueryLoop($pdo, $queryConfig);
-                $layoutWrapperTypes = ['flex_box', 'grid', 'carousel', 'section'];
+                $layoutWrapperTypes = ['flex_box', 'grid', 'section'];
 
-                // Liegt genau ein Layout-Container (z. B. Grid oder Flex-Box) direkt im Query Loop,
-                // bildet dieser den gemeinsamen Anordnungs-Container um alle wiederholten Einträge!
+                // Spezialfall 1: Karussell im Query Loop -> wiederholt sowohl Slide-Vorlage als auch Begleit-Datenfeld synchron!
                 if (
+                    count($children) === 1
+                    && is_array($children[0])
+                    && ($children[0]['type'] ?? '') === 'carousel'
+                ) {
+                    $carouselNode   = $children[0];
+                    $slideTemplates = (isset($carouselNode['children']) && is_array($carouselNode['children']))
+                        ? $carouselNode['children']
+                        : [];
+                    $infoTemplates  = (isset($carouselNode['infoChildren']) && is_array($carouselNode['infoChildren']))
+                        ? $carouselNode['infoChildren']
+                        : [];
+
+                    $slidesList = [];
+                    $infoList   = [];
+
+                    foreach ($rows as $row) {
+                        $slideItemHtml = '';
+                        foreach ($slideTemplates as $sTpl) {
+                            if (is_array($sTpl)) {
+                                $slideItemHtml .= renderBlock($sTpl, $row, $page_context, $render_options);
+                            }
+                        }
+                        $slidesList[] = $slideItemHtml;
+
+                        if (!empty($infoTemplates)) {
+                            $infoItemHtml = '';
+                            foreach ($infoTemplates as $iTpl) {
+                                if (is_array($iTpl)) {
+                                    $infoItemHtml .= renderBlock($iTpl, $row, $page_context, $render_options);
+                                }
+                            }
+                            $infoList[] = $infoItemHtml;
+                        }
+                    }
+
+                    $html .= renderCarouselComponent($carouselNode, $slidesList, $infoList, [], $page_context, $isPreview);
+                } elseif (
+                    // Spezialfall 2: Grid, Flex-Box oder Section als Anordnungs-Container um alle Einträge
                     count($children) === 1
                     && is_array($children[0])
                     && in_array($children[0]['type'] ?? '', $layoutWrapperTypes, true)

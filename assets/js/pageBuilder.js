@@ -199,7 +199,86 @@ function getBlockOverlayTitle(data) {
         : "";
     return `🔁 ${escapeHtml(data.compName)}: ${escapeHtml(tblLabel)}${hitBadge}`;
   }
+  if (data.type === "carousel") {
+    const pos = data.content?.info_position || "none";
+    const posLabels = {
+      none: "Nur Karussell",
+      right: "Split Rechts",
+      left: "Split Links",
+      bottom: "Info Darunter",
+    };
+    return `🎠 ${escapeHtml(data.compName)} (${posLabels[pos] || "Standard"})`;
+  }
   return escapeHtml(data.compName);
+}
+
+function normalizeCarouselContent(rawContent) {
+  const c =
+    rawContent && typeof rawContent === "object" && !Array.isArray(rawContent)
+      ? { ...rawContent }
+      : {};
+  if (c.title === undefined) c.title = "";
+  if (!["none", "right", "left", "bottom"].includes(c.info_position)) {
+    c.info_position = "none";
+  }
+  if (c.autoplay === undefined) c.autoplay = 1;
+  if (c.interval === undefined || c.interval === "") c.interval = 4;
+  if (c.show_dots === undefined) c.show_dots = 1;
+  if (c.mobile_sheet === undefined) c.mobile_sheet = 1;
+  return c;
+}
+
+function renderContainerDropzonesHtml(blockId, data) {
+  if (data.type === "carousel") {
+    const infoPos = data.content?.info_position || "none";
+    const titleVal = String(data.content?.title || "").trim();
+    const showDots = Number(data.content?.show_dots ?? 1) === 1;
+    const classesStr = (data.classes || []).join(" ");
+
+    return `
+      <div class="editor-carousel-shell pos-${escapeHtml(infoPos)} ${escapeHtml(classesStr)}" id="carousel_shell_${blockId}">
+        <div class="editor-carousel-main-col">
+          <h2 class="editor-carousel-heading" id="carousel_heading_${blockId}" style="${titleVal ? "" : "display:none;"}">${escapeHtml(titleVal)}</h2>
+          <div class="editor-slot-caption">🎠 Karussell-Slides</div>
+          <div class="editor-dropzone editor-carousel-slides-dz" id="dropzone_${blockId}"></div>
+          <div class="editor-carousel-dots" id="carousel_dots_${blockId}" style="${showDots ? "" : "display:none;"}">
+            <span class="dot active"></span><span class="dot"></span><span class="dot"></span>
+          </div>
+        </div>
+        <div class="editor-carousel-info-col" id="carousel_info_col_${blockId}">
+          <div class="editor-slot-caption">📋 Begleit-Datenfeld (aktiv zum Slide)</div>
+          <div class="editor-dropzone editor-carousel-info-dz" id="dropzone_info_${blockId}"></div>
+        </div>
+      </div>
+    `;
+  }
+
+  return `<div class="editor-dropzone ${(data.classes || []).join(" ")}" id="dropzone_${blockId}"></div>`;
+}
+
+function syncCarouselEditorShell(blockId) {
+  const data = pageBlocksData[blockId];
+  if (!data || data.type !== "carousel") return;
+
+  const shell = document.getElementById(`carousel_shell_${blockId}`);
+  const heading = document.getElementById(`carousel_heading_${blockId}`);
+  const dots = document.getElementById(`carousel_dots_${blockId}`);
+
+  const infoPos = data.content?.info_position || "none";
+  const titleVal = String(data.content?.title || "").trim();
+  const showDots = Number(data.content?.show_dots ?? 1) === 1;
+
+  if (shell) {
+    shell.className = `editor-carousel-shell pos-${infoPos} ${(data.classes || []).join(" ")}`;
+  }
+  if (heading) {
+    heading.innerText = titleVal;
+    heading.style.display = titleVal ? "" : "none";
+  }
+  if (dots) {
+    dots.style.display = showDots ? "" : "none";
+  }
+  refreshBlockOverlayTitle(blockId);
 }
 
 function refreshBlockOverlayTitle(blockId) {
@@ -438,10 +517,11 @@ function createNewBlock(
   const blockType = schema.type || "text";
   const isContainer = CONTAINER_TYPES.includes(blockType);
   const initialClasses = getDefaultClasses(schema);
-  const initialContent = {};
-
+  let initialContent = {};
   if (blockType === "queryLoop") {
     initialContent.query_config = createDefaultQueryConfig(null, true);
+  } else if (blockType === "carousel") {
+    initialContent = normalizeCarouselContent({});
   }
 
   pageBlocksData[blockId] = {
@@ -454,11 +534,11 @@ function createNewBlock(
   };
 
   const wrapper = document.createElement("div");
-  wrapper.className = `editor-block-wrapper ${isContainer ? "is-container" : "is-atom"}${blockType === "queryLoop" ? " is-query-loop" : ""}`;
+  wrapper.className = `editor-block-wrapper ${isContainer ? "is-container" : "is-atom"}${blockType === "queryLoop" ? " is-query-loop" : ""}${blockType === "carousel" ? " is-carousel" : ""}`;
   wrapper.id = blockId;
 
   const dropzoneHtml = isContainer
-    ? `<div class="editor-dropzone ${initialClasses.join(" ")}" id="dropzone_${blockId}"></div>`
+    ? renderContainerDropzonesHtml(blockId, pageBlocksData[blockId])
     : "";
 
   wrapper.innerHTML = `
@@ -486,6 +566,12 @@ function createNewBlock(
       document.getElementById(`dropzone_${blockId}`),
       sortableOptions,
     );
+    if (blockType === "carousel") {
+      const infoDz = document.getElementById(`dropzone_info_${blockId}`);
+      if (infoDz) {
+        new Sortable(infoDz, sortableOptions);
+      }
+    }
   }
 
   updateBlockPreview(blockId);
@@ -691,6 +777,7 @@ function resolveLoopRenderTarget(loopBlockId) {
         return {
           targetDropzone: innerDropzone,
           layoutWrapperId: wrapperId,
+          isCarouselWrapper: wrapperData.type === "carousel",
           itemTemplates: buildTree(innerDropzone),
         };
       }
@@ -700,6 +787,7 @@ function resolveLoopRenderTarget(loopBlockId) {
   return {
     targetDropzone: loopDropzone,
     layoutWrapperId: null,
+    isCarouselWrapper: false,
     itemTemplates: buildTree(loopDropzone),
   };
 }
@@ -727,7 +815,8 @@ async function updateQueryLoopClones(loopBlockId) {
   const seq = (loopCloneRequestSeq[loopBlockId] || 0) + 1;
   loopCloneRequestSeq[loopBlockId] = seq;
 
-  const { targetDropzone, itemTemplates } = target;
+  const { targetDropzone, layoutWrapperId, isCarouselWrapper, itemTemplates } =
+    target;
 
   try {
     const response = await fetch("api_preview.php", {
@@ -737,6 +826,7 @@ async function updateQueryLoopClones(loopBlockId) {
         action: "preview_query_loop",
         query_config: loopData.content?.query_config || {},
         children: itemTemplates,
+        is_carousel: !!isCarouselWrapper,
         page_id: typeof PAGE_ID !== "undefined" ? PAGE_ID : 0,
       }),
     });
@@ -749,6 +839,20 @@ async function updateQueryLoopClones(loopBlockId) {
 
     loopData._hitCount = typeof result.count === "number" ? result.count : 0;
     refreshBlockOverlayTitle(loopBlockId);
+
+    // Falls ein Karussell im Loop liegt, Punkte-Indikatoren passend zur Trefferzahl aktualisieren
+    if (isCarouselWrapper && layoutWrapperId) {
+      const dotsEl = document.getElementById(
+        `carousel_dots_${layoutWrapperId}`,
+      );
+      if (dotsEl) {
+        const dotCount = Math.max(1, result.count || 1);
+        dotsEl.innerHTML = Array.from(
+          { length: dotCount },
+          (_, i) => `<span class="dot ${i === 0 ? "active" : ""}"></span>`,
+        ).join("");
+      }
+    }
 
     // Alte generierte Wiederholungen & Hinweise im gesamten Loop bereinigen
     clearLoopClonesInDom(loopBlockId);
@@ -1007,9 +1111,13 @@ function autoSaveBlockData(blockId) {
     }
   }
 
-  const dropzone = document.getElementById(`dropzone_${blockId}`);
-  if (dropzone) {
-    dropzone.className = "editor-dropzone " + data.classes.join(" ");
+  if (data.type === "carousel") {
+    syncCarouselEditorShell(blockId);
+  } else {
+    const dropzone = document.getElementById(`dropzone_${blockId}`);
+    if (dropzone) {
+      dropzone.className = "editor-dropzone " + data.classes.join(" ");
+    }
   }
 
   scheduleBlockPreviewUpdate(blockId);
@@ -1392,9 +1500,15 @@ function buildTree(dropzoneElement) {
     };
 
     if (el.classList.contains("is-container")) {
-      const innerDropzone = el.querySelector(":scope > .editor-dropzone");
+      const innerDropzone = document.getElementById(`dropzone_${blockId}`);
       if (innerDropzone) {
         node.children = buildTree(innerDropzone);
+      }
+      if (data.type === "carousel") {
+        const infoDropzone = document.getElementById(`dropzone_info_${blockId}`);
+        if (infoDropzone) {
+          node.infoChildren = buildTree(infoDropzone);
+        }
       }
     }
     blocks.push(node);
@@ -1459,11 +1573,13 @@ function renderTree(nodes, targetContainer) {
     }
 
     const blockType = node.type || schema.type || "text";
-    const blockContent = node.content || {};
+    let blockContent = node.content || {};
     if (blockType === "queryLoop") {
       blockContent.query_config = normalizeQueryConfig(
         blockContent.query_config,
       );
+    } else if (blockType === "carousel") {
+      blockContent = normalizeCarouselContent(blockContent);
     }
 
     const hasStyleSchema =
@@ -1482,15 +1598,11 @@ function renderTree(nodes, targetContainer) {
     const isContainer = CONTAINER_TYPES.includes(blockType);
 
     const wrapper = document.createElement("div");
-    wrapper.className = `editor-block-wrapper ${isContainer ? "is-container" : "is-atom"}${blockType === "queryLoop" ? " is-query-loop" : ""}`;
+    wrapper.className = `editor-block-wrapper ${isContainer ? "is-container" : "is-atom"}${blockType === "queryLoop" ? " is-query-loop" : ""}${blockType === "carousel" ? " is-carousel" : ""}`;
     wrapper.id = blockId;
 
     const dropzoneHtml = isContainer
-      ? '<div class="editor-dropzone ' +
-        initialNodeClasses.join(" ") +
-        '" id="dropzone_' +
-        blockId +
-        '"></div>'
+      ? renderContainerDropzonesHtml(blockId, pageBlocksData[blockId])
       : "";
 
     wrapper.innerHTML = `
@@ -1513,6 +1625,16 @@ function renderTree(nodes, targetContainer) {
 
       if (node.children && node.children.length > 0) {
         renderTree(node.children, innerDropzone);
+      }
+
+      if (blockType === "carousel") {
+        const infoDropzone = document.getElementById(`dropzone_info_${blockId}`);
+        if (infoDropzone) {
+          new Sortable(infoDropzone, sortableOptions);
+          if (Array.isArray(node.infoChildren) && node.infoChildren.length > 0) {
+            renderTree(node.infoChildren, infoDropzone);
+          }
+        }
       }
 
       if (blockType === "queryLoop") {

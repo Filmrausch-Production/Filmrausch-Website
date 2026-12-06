@@ -336,6 +336,151 @@ function initCompProjectCardSlideshow() {
 }
 initCompProjectCardSlideshow();
 
+// === Modulares CMS-Karussell (3D Coverflow / Flacher Slider + Sync-Info-Spalte) ===
+function initCmsCarousels() {
+    document.querySelectorAll('[data-cms-carousel="1"]').forEach((widget) => {
+        if (widget.dataset.carouselReady === '1') return;
+        widget.dataset.carouselReady = '1';
+
+        const slides = Array.from(widget.querySelectorAll(':scope > .cms-carousel-main .cms-carousel-slide'));
+        if (slides.length === 0) return;
+
+        const dots = Array.from(widget.querySelectorAll(':scope > .cms-carousel-main .cms-carousel-dots .dot'));
+        const infoBox = widget.querySelector(':scope > .cms-carousel-info');
+        const infoPanels = infoBox
+            ? Array.from(infoBox.querySelectorAll(':scope > .cms-carousel-info-panels > .cms-carousel-info-panel'))
+            : [];
+        const closeMobileBtn = infoBox ? infoBox.querySelector('.cms-mobile-info-close') : null;
+        const stage = widget.querySelector(':scope > .cms-carousel-main > .cms-carousel-stage');
+
+        const autoplay = widget.getAttribute('data-autoplay') !== '0' && slides.length > 1;
+        const intervalMs = Math.max(1500, parseInt(widget.getAttribute('data-interval') || '4000', 10));
+        const useMobileSheet = widget.classList.contains('has-mobile-sheet');
+
+        let activeIdx = 0;
+        let timer = null;
+        let paused = false;
+
+        function renderState() {
+            const count = slides.length;
+            slides.forEach((slide, idx) => {
+                slide.classList.remove('active', 'prev', 'next', 'hidden');
+                if (idx === activeIdx) {
+                    slide.classList.add('active');
+                } else if (idx === (activeIdx + 1) % count) {
+                    slide.classList.add('next');
+                } else if (idx === (activeIdx - 1 + count) % count && count > 2) {
+                    slide.classList.add('prev');
+                } else {
+                    slide.classList.add('hidden');
+                }
+            });
+
+            dots.forEach((dot, idx) => {
+                dot.classList.toggle('active', idx === activeIdx);
+            });
+
+            if (infoPanels.length > 0) {
+                const targetInfoIdx = infoPanels[activeIdx] ? activeIdx : 0;
+                infoPanels.forEach((panel, idx) => {
+                    panel.classList.toggle('active', idx === targetInfoIdx);
+                });
+            }
+        }
+
+        function startAuto() {
+            stopAuto();
+            if (autoplay && !paused) {
+                timer = setInterval(() => {
+                    activeIdx = (activeIdx + 1) % slides.length;
+                    renderState();
+                }, intervalMs);
+            }
+        }
+
+        function stopAuto() {
+            if (timer) {
+                clearInterval(timer);
+                timer = null;
+            }
+        }
+
+        slides.forEach((slide, idx) => {
+            // Capture-Phase: Klick auf seitliche Karte (prev/next) dreht zuerst das Karussell,
+            // statt sofort einem inneren <a href> Link zu folgen!
+            slide.addEventListener('click', (e) => {
+                if (idx !== activeIdx) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    activeIdx = idx;
+                    renderState();
+                    startAuto();
+                    return;
+                }
+
+                if (useMobileSheet && infoBox && window.innerWidth <= 768 && !infoBox.classList.contains('mobile-visible')) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    paused = true;
+                    stopAuto();
+                    infoBox.classList.add('mobile-visible');
+                }
+            }, true);
+        });
+
+        dots.forEach((dot, idx) => {
+            dot.addEventListener('click', () => {
+                activeIdx = idx;
+                renderState();
+                startAuto();
+            });
+        });
+
+        if (closeMobileBtn && infoBox) {
+            closeMobileBtn.addEventListener('click', () => {
+                infoBox.classList.remove('mobile-visible');
+                paused = false;
+                startAuto();
+            });
+        }
+
+        if (stage) {
+            stage.addEventListener('mouseenter', () => {
+                paused = true;
+                stopAuto();
+            });
+            stage.addEventListener('mouseleave', () => {
+                paused = false;
+                startAuto();
+            });
+
+            let startX = 0;
+            stage.addEventListener('touchstart', (e) => {
+                startX = e.changedTouches[0].screenX;
+                paused = true;
+                stopAuto();
+            }, { passive: true });
+
+            stage.addEventListener('touchend', (e) => {
+                const endX = e.changedTouches[0].screenX;
+                const diff = endX - startX;
+                if (Math.abs(diff) > 40 && slides.length > 1) {
+                    activeIdx = diff < 0
+                        ? (activeIdx + 1) % slides.length
+                        : (activeIdx - 1 + slides.length) % slides.length;
+                    renderState();
+                }
+                paused = false;
+                startAuto();
+            }, { passive: true });
+        }
+
+        renderState();
+        startAuto();
+    });
+}
+initCmsCarousels();
+
 function handleSwipe() {
     const threshold = 40; 
     if (touchEndX < touchStartX - threshold) {

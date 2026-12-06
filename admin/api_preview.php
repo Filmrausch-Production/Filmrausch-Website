@@ -47,6 +47,7 @@ if (($data['action'] ?? '') === 'preview_query_loop') {
         }
     }
 
+    $isCarousel = !empty($data['is_carousel']);
     $totalCount = count($rows);
     $clonesHtml = '';
 
@@ -56,6 +57,28 @@ if (($data['action'] ?? '') === 'preview_query_loop') {
         for ($i = 1; $i < $totalCount; $i++) {
             $row        = $rows[$i];
             $itemNumber = $i + 1;
+
+            if ($isCarousel) {
+                $slideInner = '';
+                foreach ($children as $child) {
+                    if (is_array($child)) {
+                        $slideInner .= renderBlock($child, $row, $page_context, ['is_preview' => true]);
+                    }
+                }
+
+                // Im 3D-Karussell: #2 rechts dahinter, letzter Eintrag links dahinter, mittlere ausgeblendet
+                $posClass = 'is-hidden-slide';
+                if ($i === 1) {
+                    $posClass = 'is-next-slide';
+                } elseif ($i === $totalCount - 1 && $totalCount > 2) {
+                    $posClass = 'is-prev-slide';
+                }
+
+                $clonesHtml .= '<div class="query-loop-ghost-item carousel-ghost-slide ' . $posClass . '" data-loop-index="#' . $itemNumber . '" title="Karussell-Slide #' . $itemNumber . ' – Vorlage in der Mitte bearbeiten">'
+                    . $slideInner
+                    . '</div>';
+                continue;
+            }
 
             foreach ($children as $child) {
                 if (!is_array($child)) {
