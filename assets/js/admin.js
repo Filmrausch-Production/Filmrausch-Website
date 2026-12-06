@@ -7,162 +7,253 @@ function getFormState() {
   return new URLSearchParams(formData).toString();
 }
 
-// === NEUE MEDIA & GALERIE LOGIK ===
+// === NEUE MEDIA, POSTER, COVER & GALERIE LOGIK ===
 
 // Lädt alle Bild-Daten in den Speicher, damit wir IDs zu Bildern machen können
 async function fetchMediaDataSilently() {
-    if (allMediaData.length > 0) return;
-    try {
-        const res = await fetch('api_media.php?action=get_media');
-        const json = await res.json();
-        if (json.success) allMediaData = json.data;
-    } catch(e) {}
+  if (allMediaData.length > 0) return;
+  try {
+    const res = await fetch("api_media.php?action=get_media");
+    const json = await res.json();
+    if (json.success) allMediaData = json.data;
+  } catch (e) {}
+}
+
+function handleCategorySelectChange(value) {
+  const customInput = document.getElementById("formCategoryCustom");
+  if (!customInput) return;
+
+  if (value === "__custom__") {
+    customInput.style.display = "block";
+    customInput.required = true;
+    customInput.focus();
+  } else {
+    customInput.style.display = "none";
+    customInput.required = false;
+    customInput.value = "";
+  }
+}
+
+function applyCategoryToForm(categoryValue) {
+  const selectEl = document.getElementById("formCategorySelect");
+  const customInput = document.getElementById("formCategoryCustom");
+  if (!selectEl || !customInput) return;
+
+  customInput.style.display = "none";
+  customInput.required = false;
+  customInput.value = "";
+
+  if (!categoryValue) {
+    selectEl.value = "";
+    return;
+  }
+
+  const matchingOpt = Array.from(selectEl.options).find(
+    (opt) => opt.value === categoryValue && opt.value !== "__custom__",
+  );
+
+  if (matchingOpt) {
+    selectEl.value = categoryValue;
+  } else {
+    // Falls die Kategorie noch nicht im Dropdown war, als Custom-Eingabe vorbefüllen
+    selectEl.value = "__custom__";
+    customInput.style.display = "block";
+    customInput.required = true;
+    customInput.value = categoryValue;
+  }
+}
+
+function selectProjectSingleMedia(slot) {
+  const inputId =
+    slot === "poster" ? "formPosterImageId" : "formCoverImageId";
+  const currentVal = document.getElementById(inputId)?.value || "";
+  const preselected = currentVal ? [parseInt(currentVal, 10)] : [];
+
+  openMediaManager({
+    mode: "single",
+    selected: preselected,
+    onSelect: (selectedId) => {
+      setProjectSingleMedia(slot, selectedId);
+    },
+  });
+}
+
+function setProjectSingleMedia(slot, mediaId) {
+  const inputId =
+    slot === "poster" ? "formPosterImageId" : "formCoverImageId";
+  const inputEl = document.getElementById(inputId);
+  if (inputEl) {
+    inputEl.value = mediaId ? String(mediaId) : "";
+  }
+  renderProjectSingleMedia(slot);
+}
+
+function clearProjectSingleMedia(slot) {
+  setProjectSingleMedia(slot, "");
+}
+
+function renderProjectSingleMedia(slot) {
+  const isPoster = slot === "poster";
+  const inputId = isPoster ? "formPosterImageId" : "formCoverImageId";
+  const boxId = isPoster ? "posterPreviewBox" : "coverPreviewBox";
+  const clearBtnId = isPoster ? "clearPosterBtn" : "clearCoverBtn";
+
+  const mediaId = document.getElementById(inputId)?.value || "";
+  const boxEl = document.getElementById(boxId);
+  const clearBtn = document.getElementById(clearBtnId);
+  if (!boxEl) return;
+
+  const media = mediaId ? allMediaData.find((m) => m.id == mediaId) : null;
+
+  if (media) {
+    boxEl.innerHTML = `<img src="../uploads/media/${media.filename}" alt="${media.alt_text || ""}" loading="lazy">`;
+    if (clearBtn) clearBtn.style.display = "inline-block";
+  } else {
+    boxEl.innerHTML = `<span>${isPoster ? "Kein Poster" : "Kein Cover"}</span>`;
+    if (clearBtn) clearBtn.style.display = "none";
+  }
 }
 
 function setGalleryImages(mediaIdsArray) {
-    document.getElementById('formGalleryJson').value = JSON.stringify(mediaIdsArray);
-    
-    // Automatisch das erste Bild zum Cover machen, falls keins gesetzt ist
-    const coverInput = document.getElementById('formCoverImageId');
-    if (!coverInput.value && mediaIdsArray.length > 0) {
-        coverInput.value = mediaIdsArray[0];
-    } else if (coverInput.value && !mediaIdsArray.includes(parseInt(coverInput.value))) {
-        coverInput.value = mediaIdsArray.length > 0 ? mediaIdsArray[0] : '';
-    }
-    
-    renderProjectGallery();
-}
-
-function setProjectCover(id) {
-    document.getElementById('formCoverImageId').value = id;
-    renderProjectGallery();
+  const cleanIds = Array.isArray(mediaIdsArray)
+    ? mediaIdsArray.map((id) => parseInt(id, 10)).filter((id) => !Number.isNaN(id) && id > 0)
+    : [];
+  document.getElementById("formGalleryJson").value = JSON.stringify(cleanIds);
+  renderProjectGallery();
 }
 
 function removeProjectImage(id) {
-    let galleryIds = [];
-    try { galleryIds = JSON.parse(document.getElementById('formGalleryJson').value) || []; } catch(e) {}
-    
-    // Bild aus dem JSON-Array entfernen
-    galleryIds = galleryIds.filter(imgId => imgId != id);
-    document.getElementById('formGalleryJson').value = JSON.stringify(galleryIds);
-    
-    // Falls das Cover-Bild gelöscht wurde, ein neues zuweisen
-    if (document.getElementById('formCoverImageId').value == id) {
-        document.getElementById('formCoverImageId').value = galleryIds.length > 0 ? galleryIds[0] : '';
-    }
-    
-    renderProjectGallery();
+  let galleryIds = [];
+  try {
+    galleryIds = JSON.parse(document.getElementById("formGalleryJson").value) || [];
+  } catch (e) {}
+
+  galleryIds = galleryIds.filter((imgId) => imgId != id);
+  document.getElementById("formGalleryJson").value = JSON.stringify(galleryIds);
+  renderProjectGallery();
 }
 
-// Zeichnet die visuelle Galerie im Modal
+// Zeichnet die visuelle Szenen-Galerie im Modal
 function renderProjectGallery() {
-    const grid = document.getElementById('projectGalleryGrid');
-    const galleryInput = document.getElementById('formGalleryJson').value;
-    const coverInput = document.getElementById('formCoverImageId').value;
-    
-    grid.innerHTML = '';
-    let galleryIds = [];
-    try { galleryIds = JSON.parse(galleryInput) || []; } catch(e) {}
-    
-    if (galleryIds.length === 0) {
-        grid.innerHTML = '<p class="td-muted text-sm" style="grid-column: 1 / -1;">Noch keine Bilder ausgewählt.</p>';
-        return;
-    }
+  const grid = document.getElementById("projectGalleryGrid");
+  const galleryInput = document.getElementById("formGalleryJson").value;
+  if (!grid) return;
 
-    galleryIds.forEach(id => {
-        const media = allMediaData.find(m => m.id == id);
-        if (!media) return; 
+  grid.innerHTML = "";
+  let galleryIds = [];
+  try {
+    galleryIds = JSON.parse(galleryInput) || [];
+  } catch (e) {}
 
-        const isCover = (id == coverInput);
-        const coverBadge = isCover ? '<div class="badge-cover">Cover</div>' : '';
-        
-        const div = document.createElement('div');
-        div.className = 'admin-gallery-item';
-        div.innerHTML = `
-            ${coverBadge}
-            <img src="../uploads/media/${media.filename}" alt="${media.alt_text || ''}" loading="lazy">
-            <div class="admin-gallery-actions">
-                <button type="button" class="admin-btn-outline admin-btn-small" style="padding: 4px 8px; font-size: 0.7rem;" onclick="setProjectCover(${id})">Als Cover</button>
-                <button type="button" class="btn-remove-gallery-img" onclick="removeProjectImage(${id})">✕</button>
-            </div>
-        `;
-        grid.appendChild(div);
-    });
+  if (galleryIds.length === 0) {
+    grid.innerHTML =
+      '<p class="td-muted text-sm" style="grid-column: 1 / -1; margin: 0;">Noch keine Szenenbilder ausgewählt.</p>';
+    return;
+  }
+
+  galleryIds.forEach((id) => {
+    const media = allMediaData.find((m) => m.id == id);
+    if (!media) return;
+
+    const div = document.createElement("div");
+    div.className = "admin-gallery-item";
+    div.innerHTML = `
+      <img src="../uploads/media/${media.filename}" alt="${media.alt_text || ""}" loading="lazy">
+      <div class="admin-gallery-actions" style="justify-content: flex-end;">
+        <button type="button" class="btn-remove-gallery-img" onclick="removeProjectImage(${id})" title="Aus Galerie entfernen">✕</button>
+      </div>
+    `;
+    grid.appendChild(div);
+  });
 }
 
 // === MODAL ÖFFNEN (UPDATE) ===
 async function openModal(id) {
-    // 1. Zuerst die Mediathek heimlich laden, damit die Galerie-Bilder gerendert werden können
-    await fetchMediaDataSilently(); 
-    
-    const modal = document.getElementById("projectModal");
-    const form = document.getElementById("projectForm");
-    const titleEl = document.getElementById("modalTitle");
-    const creditContainer = document.getElementById("creditContainer");
+  // 1. Zuerst die Mediathek im Hintergrund laden, damit Poster, Cover & Galerie gerendert werden können
+  await fetchMediaDataSilently();
 
-    // Formular-Reset
-    form.reset();
-    creditContainer.innerHTML = "";
-    
-    document.getElementById('formCoverImageId').value = '';
-    document.getElementById('formGalleryJson').value = '';
-    document.getElementById('projectGalleryGrid').innerHTML = '';
+  const modal = document.getElementById("projectModal");
+  const form = document.getElementById("projectForm");
+  const titleEl = document.getElementById("modalTitle");
+  const creditContainer = document.getElementById("creditContainer");
 
-    if (id === "new") {
-        document.getElementById("formVisible").checked = false;
-        document.getElementById("formFeatured").checked = false;
-        document.getElementById("formSlug").value = "";
-        titleEl.innerText = "Neues Projekt";
-        document.getElementById("projectId").value = "";
-        addCredit(); 
-        
-        initialFormState = getFormState();
-        modal.classList.add("active");
-    } else {
-        titleEl.innerText = "Projekt lädt...";
-        modal.classList.add("active");
+  // Formular-Reset
+  form.reset();
+  creditContainer.innerHTML = "";
 
+  document.getElementById("formPosterImageId").value = "";
+  document.getElementById("formCoverImageId").value = "";
+  document.getElementById("formGalleryJson").value = "[]";
+  applyCategoryToForm("");
+  renderProjectSingleMedia("poster");
+  renderProjectSingleMedia("cover");
+  renderProjectGallery();
+
+  if (id === "new") {
+    document.getElementById("formVisible").checked = false;
+    document.getElementById("formFeatured").checked = false;
+    document.getElementById("formSlug").value = "";
+    document.getElementById("formReleaseYear").value = "";
+    document.getElementById("formDuration").value = "";
+    titleEl.innerText = "Neues Projekt";
+    document.getElementById("projectId").value = "";
+    addCredit();
+
+    initialFormState = getFormState();
+    modal.classList.add("active");
+  } else {
+    titleEl.innerText = "Projekt lädt...";
+    modal.classList.add("active");
+
+    try {
+      const response = await fetch(`manage_projects.php?action=get_project&id=${id}`);
+      const result = await response.json();
+
+      if (result.success) {
+        const data = result.data;
+        titleEl.innerText = "Projekt bearbeiten";
+        document.getElementById("projectId").value = data.id;
+        document.getElementById("formTitle").value = data.title || "";
+        document.getElementById("formSlug").value = data.slug || "";
+        document.getElementById("formReleaseYear").value = data.release_year || "";
+        document.getElementById("formDuration").value = data.duration || "";
+        applyCategoryToForm(data.category || "");
+        document.getElementById("formDesc").value = data.description || "";
+        document.getElementById("formVideo").value = data.video_url || "";
+        document.getElementById("formVisible").checked = data.is_visible == 1;
+        document.getElementById("formFeatured").checked = data.is_featured == 1;
+
+        // Poster, Cover & Szenen-Galerie setzen und rendern
+        document.getElementById("formPosterImageId").value = data.poster_image_id || "";
+        document.getElementById("formCoverImageId").value = data.cover_image_id || "";
+        document.getElementById("formGalleryJson").value =
+          data.gallery_json && data.gallery_json !== "" ? data.gallery_json : "[]";
+
+        renderProjectSingleMedia("poster");
+        renderProjectSingleMedia("cover");
+        renderProjectGallery();
+
+        // Credits auflösen
+        let credits = [];
         try {
-            const response = await fetch(`manage_projects.php?action=get_project&id=${id}`);
-            const result = await response.json();
-
-            if (result.success) {
-                const data = result.data;
-                titleEl.innerText = "Projekt bearbeiten";
-                document.getElementById("projectId").value = data.id;
-                document.getElementById("formTitle").value = data.title;
-                document.getElementById("formDesc").value = data.description;
-                document.getElementById("formVideo").value = data.video_url;
-                document.getElementById("formVisible").checked = (data.is_visible == 1);
-                document.getElementById("formFeatured").checked = (data.is_featured == 1);
-                document.getElementById("formSlug").value = data.slug;
-
-                // Media setzen und die neue visuelle Galerie rendern
-                if (data.cover_image_id) document.getElementById('formCoverImageId').value = data.cover_image_id;
-                if (data.gallery_json && data.gallery_json !== '[]') {
-                    document.getElementById('formGalleryJson').value = data.gallery_json;
-                }
-                renderProjectGallery();
-
-                // Credits auflösen
-                let credits = [];
-                try { credits = JSON.parse(data.credits) || []; } catch (e) {}
-                if (credits.length === 0) {
-                    addCredit();
-                } else {
-                    credits.forEach((c) => addCreditWithValue(c.role, c.name));
-                }
-
-                initialFormState = getFormState();
-            } else {
-                alert(result.message);
-                closeModal();
-            }
-        } catch (error) {
-            console.error("Ladefehler:", error);
-            alert("Ladefehler: Bitte schaue in die Konsole.");
+          credits = JSON.parse(data.credits) || [];
+        } catch (e) {}
+        if (credits.length === 0) {
+          addCredit();
+        } else {
+          credits.forEach((c) => addCreditWithValue(c.role, c.name));
         }
+
+        initialFormState = getFormState();
+      } else {
+        alert(result.message);
+        closeModal();
+      }
+    } catch (error) {
+      console.error("Ladefehler:", error);
+      alert("Ladefehler: Bitte schaue in die Konsole.");
     }
+  }
 }
 
 function closeModal() {

@@ -51,18 +51,22 @@ function resolveColumnLabel(string $columnName, string $columnComment = ''): str
     }
 
     $defaultLabels = [
-        'id'             => 'ID',
-        'title'          => 'Titel',
-        'slug'           => 'URL-Slug',
-        'description'    => 'Beschreibung',
-        'credits'        => 'Credits',
-        'video_url'      => 'Video-URL',
-        'created_at'     => 'Erstellt am',
-        'updated_at'     => 'Aktualisiert am',
-        'is_visible'     => 'Sichtbar (Online)',
-        'is_featured'    => 'Highlight (Featured)',
-        'cover_image_id' => 'Cover-Bild ID',
-        'gallery_json'   => 'Galerie-Daten (JSON)',
+        'id'              => 'ID',
+        'title'           => 'Titel',
+        'slug'            => 'URL-Slug',
+        'release_year'    => 'Entstehungsjahr',
+        'duration'        => 'Laufzeit (Minuten)',
+        'category'        => 'Kategorie / Format',
+        'description'     => 'Beschreibung',
+        'credits'         => 'Credits',
+        'video_url'       => 'Video-URL',
+        'created_at'      => 'Erstellt am',
+        'updated_at'      => 'Aktualisiert am',
+        'is_visible'      => 'Sichtbar (Online)',
+        'is_featured'     => 'Highlight (Featured)',
+        'cover_image_id'  => 'Cover-Bild ID (16:9)',
+        'poster_image_id' => 'Poster-Bild ID (Hochformat)',
+        'gallery_json'    => 'Galerie-Daten (JSON)',
     ];
 
     if (isset($defaultLabels[$columnName])) {

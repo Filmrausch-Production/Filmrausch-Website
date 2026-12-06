@@ -751,3 +751,96 @@ input[type="checkbox"].admin-toggle-slider:checked::before {
 .admin-star-toggle.active {
   color: var(--gold);
 }
+
+/* === PROJEKT-MODAL: POSTER (3:4) & COVER (16:9) VORSCHAU-SLOTS === */
+.admin-input option,
+.admin-input optgroup {
+  background-color: #0a1118;
+  color: var(--white);
+}
+
+.project-media-slots {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.media-slot-card {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 12px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(223, 202, 155, 0.2);
+  border-radius: 6px;
+}
+
+.media-slot-preview {
+  flex-shrink: 0;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px dashed rgba(223, 202, 155, 0.35);
+  border-radius: 4px;
+  overflow: hidden;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.35);
+  font-size: 0.75rem;
+  transition: border-color 0.2s ease;
+}
+
+.media-slot-preview:hover {
+  border-color: var(--gold);
+}
+
+.media-slot-preview.is-poster {
+  width: 84px;
+  height: 112px;
+}
+
+.media-slot-preview.is-cover {
+  width: 144px;
+  height: 81px;
+}
+
+.media-slot-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.media-slot-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.media-slot-info strong {
+  color: var(--white);
+  font-size: 0.88rem;
+}
+
+.media-slot-info small {
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.media-slot-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 6px;
+}
+
+@media (max-width: 768px) {
+  .project-media-slots {
+    grid-template-columns: 1fr;
+  }
+}
