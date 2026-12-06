@@ -11,6 +11,9 @@ const CONTAINER_TYPES = [
   "queryLoop",
 ];
 
+// Layout-Container, die als direkte Hülle im Query Loop die Anordnung der wiederholten Elemente steuern
+const LOOP_LAYOUT_WRAPPER_TYPES = ["flex_box", "grid", "carousel", "section"];
+
 const MAGIC_LINK_FIELD_TYPES = [
   "text",
   "url",
@@ -189,7 +192,11 @@ function getBlockOverlayTitle(data) {
     const tbl = data.content?.query_config?.table;
     const tblLabel =
       tbl && globalDbSchema[tbl] ? globalDbSchema[tbl].label : "Keine Quelle";
-    return `🔁 ${escapeHtml(data.compName)}: ${escapeHtml(tblLabel)}`;
+    const hitBadge =
+      typeof data._hitCount === "number"
+        ? ` · ${data._hitCount} ${data._hitCount === 1 ? "Eintrag" : "Einträge"}`
+        : "";
+    return `🔁 ${escapeHtml(data.compName)}: ${escapeHtml(tblLabel)}${hitBadge}`;
   }
   return escapeHtml(data.compName);
 }
@@ -313,9 +320,15 @@ const sortableOptions = {
   ghostClass: "sortable-ghost",
   fallbackOnBody: true,
   swapThreshold: 0.65,
+  filter: ".query-loop-ghost-item, .query-loop-empty-notice",
 
-  onStart: function () {
+  onStart: function (evt) {
     document.body.classList.add("is-dragging");
+    // Merke den bisherigen Eltern-Loop vor dem Verschieben, damit dieser bei Bedarf aktualisiert wird
+    if (evt && evt.item && evt.item.id) {
+      const prevLoop = findParentQueryLoop(evt.item.id);
+      evt.item.dataset.prevLoopId = prevLoop ? prevLoop.loopBlockId : "";
+    }
   },
   onEnd: function (evt) {
     document.body.classList.remove("is-dragging");
@@ -323,9 +336,23 @@ const sortableOptions = {
       .querySelectorAll(".sortable-dragover")
       .forEach((el) => el.classList.remove("sortable-dragover"));
 
-    // Falls Blöcke verschoben wurden, Vorschau und ggf. geöffnetes Panel auf neuen Loop-Kontext aktualisieren
+    // Falls Blöcke verschoben wurden, Vorschau, Quell-/Ziel-QueryLoop und geöffnetes Panel aktualisieren
     if (evt && evt.item && evt.item.id && pageBlocksData[evt.item.id]) {
+      const prevLoopId = evt.item.dataset.prevLoopId || "";
+      delete evt.item.dataset.prevLoopId;
+
       refreshSubtreePreviews(evt.item.id);
+
+      const newLoop = findParentQueryLoop(evt.item.id);
+      if (prevLoopId && pageBlocksData[prevLoopId]) {
+        updateQueryLoopClones(prevLoopId);
+      }
+      if (newLoop && newLoop.loopBlockId !== prevLoopId) {
+        updateQueryLoopClones(newLoop.loopBlockId);
+      } else if (newLoop && newLoop.loopBlockId === prevLoopId) {
+        // Reihenfolge innerhalb desselben Loops geändert -> Klone neu anordnen
+        updateQueryLoopClones(newLoop.loopBlockId);
+      }
     }
 
     const activeEditId = document.getElementById("currentEditBlockId")?.value;
@@ -342,6 +369,14 @@ const sortableOptions = {
       .querySelectorAll(".sortable-dragover")
       .forEach((el) => el.classList.remove("sortable-dragover"));
     evt.to.classList.add("sortable-dragover");
+
+    if (
+      evt.related &&
+      (evt.related.classList.contains("query-loop-ghost-item") ||
+        evt.related.classList.contains("query-loop-empty-notice"))
+    ) {
+      return false;
+    }
   },
   onAdd: function (evt) {
     const item = evt.item;
@@ -446,6 +481,14 @@ function createNewBlock(
   }
 
   updateBlockPreview(blockId);
+  if (blockType === "queryLoop") {
+    updateQueryLoopClones(blockId);
+  } else {
+    const parentLoop = findParentQueryLoop(blockId);
+    if (parentLoop) {
+      updateQueryLoopClones(parentLoop.loopBlockId);
+    }
+  }
   openBlockEditor(blockId);
 }
 
@@ -616,6 +659,126 @@ function renderQueryBuilderHtml(blockId, fieldKey) {
   `;
 }
 
+const loopCloneRequestSeq = {};
+
+/**
+ * Ermittelt, in welcher Dropzone die Query-Loop-Wiederholungen gerendert werden:
+ * Liegt genau ein Layout-Container (z. B. Flex-Box oder Grid) direkt im Query Loop,
+ * dient dessen Dropzone als Anordnungs-Container und SEINE Kinder werden pro Datensatz wiederholt!
+ */
+function resolveLoopRenderTarget(loopBlockId) {
+  const loopDropzone = document.getElementById(`dropzone_${loopBlockId}`);
+  if (!loopDropzone) return null;
+
+  const directWrappers = Array.from(loopDropzone.children).filter((el) =>
+    el.classList.contains("editor-block-wrapper"),
+  );
+
+  if (directWrappers.length === 1) {
+    const wrapperId = directWrappers[0].id;
+    const wrapperData = pageBlocksData[wrapperId];
+    if (wrapperData && LOOP_LAYOUT_WRAPPER_TYPES.includes(wrapperData.type)) {
+      const innerDropzone = document.getElementById(`dropzone_${wrapperId}`);
+      if (innerDropzone) {
+        return {
+          targetDropzone: innerDropzone,
+          layoutWrapperId: wrapperId,
+          itemTemplates: buildTree(innerDropzone),
+        };
+      }
+    }
+  }
+
+  return {
+    targetDropzone: loopDropzone,
+    layoutWrapperId: null,
+    itemTemplates: buildTree(loopDropzone),
+  };
+}
+
+function clearLoopClonesInDom(loopBlockId) {
+  const loopRoot = document.getElementById(loopBlockId);
+  if (!loopRoot) return;
+
+  loopRoot
+    .querySelectorAll(".query-loop-ghost-item, .query-loop-empty-notice")
+    .forEach((el) => {
+      // Nur Elemente entfernen, die zu DIESEM Query Loop gehören (verschachtelte Loops schützen)
+      const closestLoop = el.closest(".editor-block-wrapper.is-query-loop");
+      if (!closestLoop || closestLoop.id === loopBlockId) {
+        el.remove();
+      }
+    });
+}
+
+async function updateQueryLoopClones(loopBlockId) {
+  const loopData = pageBlocksData[loopBlockId];
+  const target = resolveLoopRenderTarget(loopBlockId);
+  if (!loopData || loopData.type !== "queryLoop" || !target) return;
+
+  const seq = (loopCloneRequestSeq[loopBlockId] || 0) + 1;
+  loopCloneRequestSeq[loopBlockId] = seq;
+
+  const { targetDropzone, itemTemplates } = target;
+
+  try {
+    const response = await fetch("api_preview.php", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "preview_query_loop",
+        query_config: loopData.content?.query_config || {},
+        children: itemTemplates,
+        page_id: typeof PAGE_ID !== "undefined" ? PAGE_ID : 0,
+      }),
+    });
+
+    const result = await response.json();
+
+    // Veraltete Antworten verwerfen, falls in der Zwischenzeit erneut gefiltert wurde
+    if (loopCloneRequestSeq[loopBlockId] !== seq) return;
+    if (!result || !result.success) return;
+
+    loopData._hitCount = typeof result.count === "number" ? result.count : 0;
+    refreshBlockOverlayTitle(loopBlockId);
+
+    // Alte generierte Wiederholungen & Hinweise im gesamten Loop bereinigen
+    clearLoopClonesInDom(loopBlockId);
+
+    if (itemTemplates.length === 0) {
+      return;
+    }
+
+    if (result.count === 0) {
+      const notice = document.createElement("div");
+      notice.className = "query-loop-empty-notice";
+      notice.innerHTML =
+        "⚠️ Aktuelle Filter-Einstellung liefert <strong>0 Einträge</strong> in der Datenbank (Vorlage oben bleibt bearbeitbar).";
+      targetDropzone.appendChild(notice);
+      return;
+    }
+
+    if (result.count > 1 && result.clones_html) {
+      const temp = document.createElement("div");
+      temp.innerHTML = result.clones_html;
+      Array.from(temp.children).forEach((cloneEl) => {
+        cloneEl.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const firstTemplateBlock = targetDropzone.querySelector(
+            ":scope > .editor-block-wrapper",
+          );
+          if (firstTemplateBlock && firstTemplateBlock.id) {
+            openBlockEditor(firstTemplateBlock.id);
+          }
+        });
+        targetDropzone.appendChild(cloneEl);
+      });
+    }
+  } catch (e) {
+    console.error("Fehler beim Aktualisieren der Query-Loop-Wiederholungen:", e);
+  }
+}
+
 function refreshSubtreePreviews(rootBlockId) {
   const rootEl = document.getElementById(rootBlockId);
   if (!rootEl) return;
@@ -642,10 +805,18 @@ function scheduleBlockPreviewUpdate(blockId) {
 
     updateBlockPreview(blockId);
 
-    // Wenn die Query-Konfiguration eines QueryLoops geändert wurde, aktualisieren wir
-    // auch die Live-Vorschauen aller darin liegenden Blöcke anhand des neuen Filters/Sortings!
+    // 1. Wenn der QueryLoop selbst geändert wurde: Vorlagen-Kinder (Treffer #1) + Wiederholungen (#2..#N) aktualisieren
     if (data.type === "queryLoop") {
       refreshSubtreePreviews(blockId);
+      updateQueryLoopClones(blockId);
+      return;
+    }
+
+    // 2. Wenn ein Baustein INNERHALB eines QueryLoops geändert wurde (z. B. Stil, Text oder Magic Link):
+    // alle generierten Wiederholungen (#2..#N) synchron mitaktualisieren!
+    const parentLoop = findParentQueryLoop(blockId);
+    if (parentLoop) {
+      updateQueryLoopClones(parentLoop.loopBlockId);
     }
   }, 300);
 }
@@ -970,7 +1141,23 @@ function openBlockEditor(blockId) {
           case "url":
           case "number": {
             const inputType = type === "url" ? "text" : type;
-            formFields += `<input type="${inputType}" id="input_content_${key}" class="admin-input" value="${escapeHtml(val)}" oninput="autoSaveBlockData('${blockId}')">`;
+            const autoLoopPlaceholder =
+              data.type === "projectCard" &&
+              key === "project_id" &&
+              magicContext &&
+              magicContext.inLoop
+                ? 'placeholder="Automatisch aus Query Loop"'
+                : "";
+            formFields += `<input type="${inputType}" id="input_content_${key}" class="admin-input" ${autoLoopPlaceholder} value="${escapeHtml(val)}" oninput="autoSaveBlockData('${blockId}')">`;
+            if (
+              data.type === "projectCard" &&
+              key === "project_id" &&
+              magicContext &&
+              magicContext.inLoop &&
+              !val
+            ) {
+              formFields += `<small class="magic-link-hint is-connected">🔁 Lädt automatisch das jeweilige Projekt aus dem übergeordneten Query Loop.</small>`;
+            }
             break;
           }
           case "textarea":
@@ -1034,13 +1221,31 @@ function openBlockEditor(blockId) {
       if (styleConfig.type === "select") {
         formFields += `<label class="admin-label">${escapeHtml(styleConfig.label)}</label>`;
         formFields += `<select id="input_style_${key}" class="admin-input" onchange="autoSaveBlockData('${blockId}')">`;
+
+        // Spezifischste passende Option zuerst prüfen (z. B. "btn btn-outline" vor "btn");
+        // falls keine nicht-leere Option passt, wird zuverlässig "" (z. B. "Gestreckt" / "Standard") gewählt!
+        const optionKeys = Object.keys(styleConfig.options || {});
+        const matchedClassVal = optionKeys
+          .filter((cv) => cv !== "")
+          .sort(
+            (a, b) =>
+              b.split(" ").filter(Boolean).length -
+              a.split(" ").filter(Boolean).length,
+          )
+          .find((cv) =>
+            cv
+              .split(" ")
+              .filter(Boolean)
+              .every((c) => (data.classes || []).includes(c)),
+          );
+
         for (const [classValue, optionName] of Object.entries(
           styleConfig.options,
         )) {
-          const classesToCheck = classValue.split(" ");
           const isSelected =
-            classValue !== "" &&
-            classesToCheck.every((c) => (data.classes || []).includes(c));
+            matchedClassVal !== undefined
+              ? classValue === matchedClassVal
+              : classValue === "";
           formFields += `<option value="${escapeHtml(classValue)}" ${isSelected ? "selected" : ""}>${escapeHtml(optionName)}</option>`;
         }
         formFields += `</select>`;
@@ -1131,6 +1336,7 @@ async function updateBlockPreview(blockId) {
 
 function removeBlock(blockId) {
   if (confirm("Diesen Block wirklich entfernen?")) {
+    const parentLoop = findParentQueryLoop(blockId);
     const wrapperEl = document.getElementById(blockId);
     if (wrapperEl) {
       // Auch verschachtelte Kind-Block-Daten sauber aus dem Speicher räumen
@@ -1140,6 +1346,10 @@ function removeBlock(blockId) {
       wrapperEl.remove();
     }
     delete pageBlocksData[blockId];
+
+    if (parentLoop && pageBlocksData[parentLoop.loopBlockId]) {
+      updateQueryLoopClones(parentLoop.loopBlockId);
+    }
 
     const currentEditId = document.getElementById("currentEditBlockId").value;
     if (!currentEditId || !pageBlocksData[currentEditId]) {
@@ -1246,13 +1456,17 @@ function renderTree(nodes, targetContainer) {
       );
     }
 
+    const hasStyleSchema =
+      schema && schema.styles && Object.keys(schema.styles).length > 0;
+    const initialNodeClasses = hasStyleSchema ? node.classes || [] : [];
+
     pageBlocksData[blockId] = {
       compId: resolvedCompId,
       compName: node.compName,
       schema: schema || {},
       type: blockType,
       content: blockContent,
-      classes: node.classes || [],
+      classes: initialNodeClasses,
     };
 
     const isContainer = CONTAINER_TYPES.includes(blockType);
@@ -1263,7 +1477,7 @@ function renderTree(nodes, targetContainer) {
 
     const dropzoneHtml = isContainer
       ? '<div class="editor-dropzone ' +
-        (node.classes || []).join(" ") +
+        initialNodeClasses.join(" ") +
         '" id="dropzone_' +
         blockId +
         '"></div>'
@@ -1289,6 +1503,10 @@ function renderTree(nodes, targetContainer) {
 
       if (node.children && node.children.length > 0) {
         renderTree(node.children, innerDropzone);
+      }
+
+      if (blockType === "queryLoop") {
+        updateQueryLoopClones(blockId);
       }
     }
 

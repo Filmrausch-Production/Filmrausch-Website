@@ -25,7 +25,67 @@ if ($page_id > 0 && isset($pdo) && $pdo instanceof PDO) {
     }
 }
 
-// 2. Optionalen Query-Loop-Kontext auflösen (lädt 1 echten Beispiel-Datensatz aus dem übergeordneten Loop)
+// =========================================================================
+// SPEZIAL-MODUS: QUERY-LOOP MEHRFACH-VORSCHAU (Datensätze #2 bis #N rendern)
+// =========================================================================
+if (($data['action'] ?? '') === 'preview_query_loop') {
+    header('Content-Type: application/json; charset=utf-8');
+
+    $queryConfig = (isset($data['query_config']) && is_array($data['query_config']))
+        ? $data['query_config']
+        : [];
+    $children = (isset($data['children']) && is_array($data['children']))
+        ? $data['children']
+        : [];
+
+    $rows = [];
+    if (isset($pdo) && $pdo instanceof PDO) {
+        try {
+            $rows = executeQueryLoop($pdo, $queryConfig);
+        } catch (Throwable $e) {
+            $rows = [];
+        }
+    }
+
+    $totalCount = count($rows);
+    $clonesHtml = '';
+
+    // Datensatz Index 0 wird direkt in den bearbeitbaren Vorlagen-Blöcken gerendert.
+    // Alle weiteren Treffer (Index 1 .. N-1) rendern wir als Live-Wiederholungen für den Canvas!
+    if ($totalCount > 1 && !empty($children)) {
+        for ($i = 1; $i < $totalCount; $i++) {
+            $row        = $rows[$i];
+            $itemNumber = $i + 1;
+
+            foreach ($children as $child) {
+                if (!is_array($child)) {
+                    continue;
+                }
+                $childType        = (string)($child['type'] ?? '');
+                $isChildContainer = in_array($childType, ['section', 'flex_box', 'grid', 'carousel', 'queryLoop'], true);
+                $renderedChild    = renderBlock($child, $row, $page_context, ['is_preview' => true]);
+                $extraCloneClass  = $isChildContainer ? ' is-container-clone' : '';
+
+                $clonesHtml .= '<div class="query-loop-ghost-item' . $extraCloneClass . '" data-loop-index="#' . $itemNumber . '" title="Automatische Wiederholung #' . $itemNumber . ' – zum Bearbeiten das 1. Vorlagen-Element nutzen">'
+                    . $renderedChild
+                    . '</div>';
+            }
+        }
+    }
+
+    echo json_encode([
+        'success'     => true,
+        'count'       => $totalCount,
+        'clones_html' => $clonesHtml,
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+// =========================================================================
+// STANDARD-MODUS: EINZELBLOCK-VORSCHAU (inkl. Datensatz #1 im Query Loop)
+// =========================================================================
+
+// 2. Optionalen Query-Loop-Kontext auflösen (lädt den 1. echten Treffer für das Vorlagen-Element)
 $current_context = [];
 if (!empty($data['loop_query_config']) && is_array($data['loop_query_config']) && isset($pdo) && $pdo instanceof PDO) {
     try {

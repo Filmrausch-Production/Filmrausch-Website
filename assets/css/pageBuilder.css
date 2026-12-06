@@ -87,8 +87,16 @@
   border-color: var(--gold);
 }
 
+.editor-block-wrapper:hover:has(.editor-block-wrapper:hover, .query-loop-ghost-item:hover):not(
+    :has(> .editor-block-overlay:hover)
+  ) {
+  border-color: rgba(223, 202, 155, 0.2);
+}
+
 .editor-block-wrapper:hover > .editor-block-overlay {
   opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
 }
 
 .editor-block-wrapper:hover:has(.editor-dropzone) > .editor-dropzone {
@@ -119,18 +127,6 @@
   display: none;
 }
 
-.editor-block-wrapper > .editor-block-overlay:hover {
-  z-index: 100;
-}
-
-.editor-block-wrapper:hover:has(.editor-block-wrapper:hover):not(
-    :has(> .editor-block-overlay:hover)
-  )
-  > .editor-block-overlay {
-  opacity: 0 !important;
-  visibility: hidden !important;
-}
-
 .editor-block-preview {
   min-height: 50px;
   pointer-events: none;
@@ -143,20 +139,21 @@
   box-sizing: border-box;
   width: max-content;
   min-width: calc(100%);
-  background: rgba(10, 17, 24, 0.85);
+  background: rgba(10, 17, 24, 0.9);
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 4px;
   opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
   z-index: 50;
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.6);
   transition:
-    opacity 0.2s ease,
-    visibility 0.2s ease;
-  transition-delay: 0s;
+    opacity 0.18s ease,
+    visibility 0.18s ease;
 }
 
 .editor-block-overlay span {
@@ -168,12 +165,51 @@
   margin-right: auto;
 }
 
+.editor-block-wrapper.is-query-loop > .editor-block-overlay > span {
+  color: var(--gold);
+}
+
+.editor-block-wrapper > .editor-block-overlay:hover {
+  z-index: 100;
+}
+
+/* Wenn ein inneres Element gehovert wird, bleibt das Eltern-Overlay unsichtbar,
+   sodass immer nur das Overlay des aktuell anvisierten Elements erscheint */
+.editor-block-wrapper:hover:has(.editor-block-wrapper:hover, .query-loop-ghost-item:hover):not(
+    :has(> .editor-block-overlay:hover)
+  )
+  > .editor-block-overlay {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
 .editor-dropzone {
-  min-height: 50px;
-  padding: 5px;
+  min-height: 60px;
+  padding: 14px;
   transition: all 0.2s ease;
-  border: 1px dashed rgba(255, 255, 255, 0.2);
+  border: 1px dashed rgba(255, 255, 255, 0.18);
   border-radius: 4px;
+}
+
+/* Sauberes Verhalten von Editor-Wrappern & Loop-Wiederholungen innerhalb von Flex-Box und Grid */
+.editor-dropzone.grid > .editor-block-wrapper,
+.editor-dropzone.grid > .query-loop-ghost-item,
+.editor-dropzone.flex-row > .editor-block-wrapper,
+.editor-dropzone.flex-row > .query-loop-ghost-item,
+.editor-dropzone.flex-col > .editor-block-wrapper,
+.editor-dropzone.flex-col > .query-loop-ghost-item {
+  margin-bottom: 0;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Container in einer horizontalen Flex-Box sollen nebeneinander passen statt 100% Zeilenumbruch zu erzwingen */
+.editor-dropzone.flex-row > .editor-block-wrapper.is-container,
+.editor-dropzone.flex-row > .query-loop-ghost-item.is-container-clone {
+  width: auto;
+  min-width: 200px;
+  flex: 0 1 auto;
 }
 
 .block-toolbar {
@@ -301,6 +337,7 @@ body.is-dragging .editor-dropzone.sortable-dragover {
 
 .editor-dropzone:empty::before {
   content: "Elemente hierher ziehen";
+  grid-column: 1 / -1;
   display: flex;
   width: 100%;
   justify-content: center;
@@ -353,8 +390,68 @@ body.is-dragging .editor-dropzone.sortable-dragover {
 }
 
 .editor-block-wrapper.is-query-loop > .editor-dropzone:empty::before {
-  content: "Bausteine hierher ziehen – werden pro Datensatz wiederholt";
-  color: rgba(223, 202, 155, 0.45);
+  content: "Flex-Box, Grid oder Vorlagen-Baustein hierher ziehen";
+  color: rgba(223, 202, 155, 0.5);
+}
+
+.query-loop-ghost-item.is-container-clone > div,
+.query-loop-ghost-item.is-container-clone > section {
+  padding: 14px;
+}
+
+.query-loop-ghost-item {
+  position: relative;
+  border: 1px dashed rgba(223, 202, 155, 0.18);
+  border-radius: 4px;
+  opacity: 0.88;
+  cursor: pointer;
+  transition:
+    opacity 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.query-loop-ghost-item:hover {
+  opacity: 1;
+  border-color: rgba(223, 202, 155, 0.55);
+}
+
+.query-loop-ghost-item::after {
+  content: "🔁 " attr(data-loop-index);
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: rgba(10, 17, 24, 0.88);
+  color: var(--gold);
+  border: 1px solid rgba(223, 202, 155, 0.35);
+  border-radius: 3px;
+  padding: 2px 6px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  z-index: 20;
+}
+
+.query-loop-ghost-item:hover::after {
+  opacity: 1;
+}
+
+.query-loop-ghost-item * {
+  pointer-events: none;
+}
+
+.query-loop-empty-notice {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin-top: 8px;
+  padding: 10px 14px;
+  border-radius: 4px;
+  background: rgba(223, 202, 155, 0.06);
+  border: 1px dashed rgba(223, 202, 155, 0.35);
+  color: rgba(223, 202, 155, 0.9);
+  font-size: 0.8rem;
+  text-align: center;
 }
 
 .query-builder-card {

@@ -100,6 +100,45 @@ function interpolateBlockContent(
 }
 
 /**
+ * Bereinigt ein Array von CSS-Klassennamen sicher für die HTML-Ausgabe.
+ */
+function sanitizeBlockClasses(array $classesArray): array
+{
+    $safeClasses = [];
+    foreach ($classesArray as $cls) {
+        if (is_string($cls) && trim($cls) !== '') {
+            $safeClasses[] = htmlspecialchars(trim($cls), ENT_QUOTES, 'UTF-8');
+        }
+    }
+    return $safeClasses;
+}
+
+/**
+ * Umschließt wiederholte Query-Loop-Elemente einmalig mit einem Layout-Container (z. B. Flex-Box oder Grid),
+ * sodass sämtliche Styling-Optionen des Containers (Spalten, Richtung, Ausrichtung, Gap) auf die Liste wirken.
+ */
+function wrapInLayoutContainer(array $wrapperNode, string $innerHtml): string
+{
+    $wType        = $wrapperNode['type'] ?? 'flex_box';
+    $wSafeClasses = sanitizeBlockClasses(
+        (isset($wrapperNode['classes']) && is_array($wrapperNode['classes'])) ? $wrapperNode['classes'] : []
+    );
+    $wClassStr = !empty($wSafeClasses) ? ' class="' . implode(' ', $wSafeClasses) . '"' : '';
+
+    switch ($wType) {
+        case 'section':
+            return '<section' . $wClassStr . '>' . $innerHtml . '</section>';
+        case 'carousel':
+            $carouselClasses = implode(' ', array_merge(['carousel-container'], $wSafeClasses));
+            return '<div class="' . $carouselClasses . '"><div class="carousel-track">' . $innerHtml . '</div></div>';
+        case 'flex_box':
+        case 'grid':
+        default:
+            return '<div' . $wClassStr . '>' . $innerHtml . '</div>';
+    }
+}
+
+/**
  * Hilfsfunktion zum Rendern eines kompletten Seiten-Block-Baums inkl. Seiten-Kontext.
  */
 function renderPageTree(array $tree, array $pageContext = []): string
@@ -138,12 +177,7 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
         : interpolateBlockContent($rawContent, $type, $current_context, $page_context, $isPreview);
 
     // 2. CSS-Klassen sicher zusammenbauen (ohne Inline-Styles!)
-    $safeClasses = [];
-    foreach ($classesArray as $cls) {
-        if (is_string($cls) && trim($cls) !== '') {
-            $safeClasses[] = htmlspecialchars(trim($cls), ENT_QUOTES, 'UTF-8');
-        }
-    }
+    $safeClasses = sanitizeBlockClasses($classesArray);
     $classString = !empty($safeClasses) ? ' class="' . implode(' ', $safeClasses) . '"' : '';
 
     $html = '';
@@ -196,11 +230,37 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
             $html .= '<div class="' . $loopClasses . '"' . ($loopTable !== '' ? ' data-query-table="' . $loopTable . '"' : '') . '>';
 
             if (!empty($children) && isset($pdo) && $pdo instanceof PDO) {
-                $rows = executeQueryLoop($pdo, $queryConfig);
-                foreach ($rows as $row) {
-                    foreach ($children as $child) {
-                        if (is_array($child)) {
-                            $html .= renderBlock($child, $row, $page_context, $render_options);
+                $rows               = executeQueryLoop($pdo, $queryConfig);
+                $layoutWrapperTypes = ['flex_box', 'grid', 'carousel', 'section'];
+
+                // Liegt genau ein Layout-Container (z. B. Grid oder Flex-Box) direkt im Query Loop,
+                // bildet dieser den gemeinsamen Anordnungs-Container um alle wiederholten Einträge!
+                if (
+                    count($children) === 1
+                    && is_array($children[0])
+                    && in_array($children[0]['type'] ?? '', $layoutWrapperTypes, true)
+                ) {
+                    $wrapperNode   = $children[0];
+                    $itemTemplates = (isset($wrapperNode['children']) && is_array($wrapperNode['children']))
+                        ? $wrapperNode['children']
+                        : [];
+                    $repeatedHtml  = '';
+
+                    foreach ($rows as $row) {
+                        foreach ($itemTemplates as $tplChild) {
+                            if (is_array($tplChild)) {
+                                $repeatedHtml .= renderBlock($tplChild, $row, $page_context, $render_options);
+                            }
+                        }
+                    }
+
+                    $html .= wrapInLayoutContainer($wrapperNode, $repeatedHtml);
+                } else {
+                    foreach ($rows as $row) {
+                        foreach ($children as $child) {
+                            if (is_array($child)) {
+                                $html .= renderBlock($child, $row, $page_context, $render_options);
+                            }
                         }
                     }
                 }
@@ -291,25 +351,21 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
                     $projectRow = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
                 }
             } elseif (empty($rawContent['project_id']) && !empty($current_context) && isset($current_context['title'])) {
-                // Automatische Kontext-Übernahme, wenn eine Projekt-Karte direkt in einem projects-QueryLoop liegt
+                // Automatische Kontext-Übernahme, wenn eine Projekt-Karte in einem projects-QueryLoop liegt
                 $projectRow = $current_context;
             }
 
             if ($projectRow) {
                 ob_start();
-                $project_title = (string)($projectRow['title'] ?? '');
-                $project_desc  = (string)($projectRow['description'] ?? '');
-                $image_url     = $projectRow['cover_image_id'] ?? null;
-                $project_link  = !empty($projectRow['slug'])
+                $project_title      = (string)($projectRow['title'] ?? '');
+                $project_desc       = (string)($projectRow['description'] ?? '');
+                $image_url          = $projectRow['cover_image_id'] ?? null;
+                $project_link       = !empty($projectRow['slug'])
                     ? '/screening-room.php?project=' . rawurlencode((string)$projectRow['slug'])
                     : '#';
+                $extra_card_classes = implode(' ', $safeClasses);
                 include __DIR__ . '/components/project_card.php';
-                $cardHtml = ob_get_clean();
-
-                if (!empty($safeClasses)) {
-                    $cardHtml = preg_replace('/class="project-card/', 'class="project-card ' . implode(' ', $safeClasses), $cardHtml, 1);
-                }
-                $html .= $cardHtml;
+                $html .= ob_get_clean();
             } elseif ($isPreview) {
                 $html .= '<div style="padding: 22px; text-align: center; border: 1px dashed rgba(223,202,155,0.45); border-radius: 6px; background: rgba(223,202,155,0.04); color: var(--gold); font-size: 0.9rem;">🎬 Projekt-Karte (Projekt-ID angeben oder in Query Loop ziehen)</div>';
             }

@@ -1693,16 +1693,59 @@ video {
   filter: grayscale(0%);
 }
 
+.query-loop-wrapper {
+  width: 100%;
+}
+
+.grid > .query-loop-wrapper,
+.flex-row > .query-loop-wrapper {
+  display: contents;
+}
+
 .comp-project-card {
   display: block;
   position: relative;
-  width: 100%;
-  max-width: 400px;
+  width: 300px;
+  max-width: 100%;
   aspect-ratio: 3/4;
   border-radius: 6px;
   overflow: hidden;
   text-decoration: none;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  background-color: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(223, 202, 155, 0.15);
+}
+
+.comp-project-card.card-sm {
+  width: 220px;
+}
+
+.comp-project-card.card-lg {
+  width: 380px;
+}
+
+.comp-project-card.card-full {
+  width: 100%;
+  max-width: none;
+}
+
+.comp-project-card.card-landscape {
+  aspect-ratio: 16 / 9;
+}
+
+.comp-project-card.card-square {
+  aspect-ratio: 1 / 1;
+}
+
+/* Wenn ein Grid oder eine Flex-Spalte direkt auf "Gestreckt" steht, füllt die Standard-Karte die gesamte Zelle aus */
+.grid:not(.justify-items-center):not(.justify-items-start):not(.justify-items-end) > .comp-project-card:not(.card-sm):not(.card-lg),
+.grid:not(.justify-items-center):not(.justify-items-start):not(.justify-items-end) > .editor-block-wrapper > .editor-block-preview > .comp-project-card:not(.card-sm):not(.card-lg),
+.grid:not(.justify-items-center):not(.justify-items-start):not(.justify-items-end) > .query-loop-ghost-item > .comp-project-card:not(.card-sm):not(.card-lg),
+.flex-col.align-stretch > .comp-project-card:not(.card-sm):not(.card-lg),
+.flex-col.align-stretch > .editor-block-wrapper > .editor-block-preview > .comp-project-card:not(.card-sm):not(.card-lg),
+.flex-col.align-stretch > .query-loop-ghost-item > .comp-project-card:not(.card-sm):not(.card-lg) {
+  width: 100%;
+  max-width: none;
 }
 
 .comp-project-card .card-image {
