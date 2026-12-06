@@ -2,6 +2,7 @@
 // admin/manage_projects.php
 
 require_once '../includes/db.php';
+require_once '../includes/helpers.php';
 require_once 'auth.php';
 
 if (!isset($pdo)) {
@@ -161,7 +162,7 @@ include 'includes/admin_header.php';
                                     </span>
                                     <?php echo htmlspecialchars($project['title']); ?>
                                 </td>
-                                <td class="text-sm td-muted"><?php echo htmlspecialchars(mb_strimwidth($project['description'], 0, 80, "...")); ?></td>
+                                <td class="text-sm td-muted"><?php echo htmlspecialchars(truncate_text($project['description'] ?? '', 80, '...')); ?></td>
                                 <td class="td-right status">
                                     <span class="admin-badge <?php echo $project['is_visible'] ? 'admin-badge-online' : 'admin-badge-draft'; ?>"
                                         style="cursor: pointer; transition: 0.2s;"

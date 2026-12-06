@@ -60,3 +60,54 @@ function get_media_multiple($pdo, $media_ids)
 
     return $sorted_media;
 }
+
+/**
+ * UTF-8-sicheres Kürzen von Texten – nutzt natives mb_strimwidth (falls ext-mbstring geladen ist)
+ * und fällt andernfalls speichersparend auf PCRE UTF-8 (/us) zurück, damit Umlaute nie zerschnitten werden.
+ */
+function truncate_text(?string $text, int $width = 80, string $trimMarker = '...'): string
+{
+    $str = (string)($text ?? '');
+    if ($str === '' || $width <= 0) {
+        return '';
+    }
+
+    if (extension_loaded('mbstring')) {
+        return mb_strimwidth($str, 0, $width, $trimMarker, 'UTF-8');
+    }
+
+    $charCount = preg_match_all('/./us', $str);
+    if ($charCount === false) {
+        return strlen($str) > $width
+            ? substr($str, 0, max(0, $width - strlen($trimMarker))) . $trimMarker
+            : $str;
+    }
+
+    if ($charCount <= $width) {
+        return $str;
+    }
+
+    $markerLen = (int)preg_match_all('/./us', $trimMarker);
+    $sliceLen  = max(0, $width - $markerLen);
+
+    if ($sliceLen === 0) {
+        return $trimMarker;
+    }
+
+    if (preg_match('/^.{0,' . $sliceLen . '}/us', $str, $matches)) {
+        return $matches[0] . $trimMarker;
+    }
+
+    return substr($str, 0, $sliceLen) . $trimMarker;
+}
+
+if (!extension_loaded('mbstring') && !function_exists('mb_strimwidth')) {
+    function mb_strimwidth(string $string, int $start, int $width, string $trim_marker = '', ?string $encoding = null): string
+    {
+        $sub = $string;
+        if ($start > 0 && preg_match('/^.{' . $start . '}(.*)$/us', $string, $m)) {
+            $sub = $m[1];
+        }
+        return truncate_text($sub, $width, $trim_marker);
+    }
+}

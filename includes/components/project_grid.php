@@ -3,6 +3,7 @@
 // Erwartete Parameter aus dem JSON: $featured_only (Boolean/1/0), $limit (Int)
 
 global $pdo; // Stellt sicher, dass die Datenbankverbindung verfügbar ist
+require_once __DIR__ . '/../helpers.php';
 
 // Standardwerte setzen, falls nichts übergeben wurde
 $is_featured = !empty($featured_only) ? 1 : 0;
@@ -31,7 +32,7 @@ $grid_projects = $stmt->fetchAll(PDO::FETCH_ASSOC);
     <?php if (count($grid_projects) > 0): ?>
         <?php foreach ($grid_projects as $gp):
             $project_title = $gp['title'];
-            $project_desc  = mb_strimwidth($gp['description'], 0, 100, "...");
+            $project_desc  = truncate_text($gp['description'] ?? '', 100, '...');
             $image_url     = $gp['cover_filename'] ? 'uploads/projects/' . $gp['cover_filename'] : 'assets/img/placeholder.jpg';
             $project_link  = 'project_detail.php?slug=' . $gp['slug'];
             include 'project_card.php';
