@@ -2,24 +2,149 @@
 // includes/renderer.php
 
 require_once __DIR__ . '/helpers.php';
+require_once __DIR__ . '/schema.php';
+
+/**
+ * Löst einen einzelnen Platzhalter-Schlüssel (z. B. "title", "page.title" oder "project.title")
+ * gegen den aktuellen Loop-Datensatz bzw. den globalen Seiten-Kontext auf.
+ */
+function resolveMagicToken(string $token, array $currentContext, array $pageContext, bool &$wasFound = false)
+{
+    $token    = trim($token);
+    $wasFound = false;
+
+    if ($token === '') {
+        return null;
+    }
+
+    if (strpos($token, '.') !== false) {
+        [$prefix, $field] = explode('.', $token, 2);
+        if ($prefix === 'page' && array_key_exists($field, $pageContext)) {
+            $wasFound = true;
+            return $pageContext[$field];
+        }
+        if (array_key_exists($field, $currentContext)) {
+            $wasFound = true;
+            return $currentContext[$field];
+        }
+    }
+
+    if (array_key_exists($token, $currentContext)) {
+        $wasFound = true;
+        return $currentContext[$token];
+    }
+
+    return null;
+}
+
+/**
+ * Ersetzt alle {{...}}-Platzhalter in den Content-Feldern eines Blocks vor dem Rendern.
+ * Schützt Rich-Text-HTML (wysiwyg) vor XSS und vermeidet doppeltes Escaping in normalen Feldern.
+ */
+function interpolateBlockContent(
+    array $content,
+    string $blockType,
+    array $currentContext,
+    array $pageContext,
+    bool $isPreview = false
+): array {
+    $resolvedContent = $content;
+
+    foreach ($resolvedContent as $key => $value) {
+        if (!is_string($value) || strpos($value, '{{') === false) {
+            continue;
+        }
+
+        $isHtmlField = ($blockType === 'text' && $key === 'html');
+        $isIdField   = in_array($key, ['media_id', 'project_id'], true);
+
+        $resolvedContent[$key] = preg_replace_callback(
+            '/\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/',
+            function (array $matches) use ($currentContext, $pageContext, $isHtmlField, $isIdField, $key, $isPreview): string {
+                $found    = false;
+                $resolved = resolveMagicToken($matches[1], $currentContext, $pageContext, $found);
+
+                if ($found) {
+                    if ($resolved === null) {
+                        return '';
+                    }
+                    $strVal = is_scalar($resolved)
+                        ? (string)$resolved
+                        : (json_encode($resolved, JSON_UNESCAPED_UNICODE) ?: '');
+
+                    if ($isHtmlField) {
+                        return nl2br(htmlspecialchars($strVal, ENT_QUOTES, 'UTF-8'));
+                    }
+                    return $strVal;
+                }
+
+                // Nicht aufgelöster Platzhalter: im Live-Frontend leer ausgeben, im Editor sichtbar markieren
+                if ($isPreview) {
+                    if ($isIdField) {
+                        return '';
+                    }
+                    if ($key === 'url' || $key === 'video_url') {
+                        return '#';
+                    }
+                    $badge = '[🔗 {{' . $matches[1] . '}}]';
+                    return $isHtmlField ? htmlspecialchars($badge, ENT_QUOTES, 'UTF-8') : $badge;
+                }
+
+                return '';
+            },
+            $value
+        );
+    }
+
+    return $resolvedContent;
+}
+
+/**
+ * Hilfsfunktion zum Rendern eines kompletten Seiten-Block-Baums inkl. Seiten-Kontext.
+ */
+function renderPageTree(array $tree, array $pageContext = []): string
+{
+    $html = '';
+    foreach ($tree as $node) {
+        if (is_array($node)) {
+            $html .= renderBlock($node, [], $pageContext);
+        }
+    }
+    return $html;
+}
+
 /**
  * Rendert einen einzelnen Block und alle seine Unterelemente (rekursiv).
+ *
+ * @param array $node            Block-Daten aus dem JSON-Baum
+ * @param array $current_context Aktueller Datensatz aus einem übergeordneten queryLoop
+ * @param array $page_context    Globale Metadaten der aktuellen Seite (z. B. title, slug)
+ * @param array $render_options  Optionale Flags (z. B. ['is_preview' => true] für den Editor)
  */
-function renderBlock($node)
+function renderBlock(array $node, array $current_context = [], array $page_context = [], array $render_options = []): string
 {
+    global $pdo;
+
     // 1. Basis-Daten extrahieren
-    $type = $node['type'] ?? 'unknown';
-    $classesArray = $node['classes'] ?? [];
-    $content = $node['content'] ?? [];
-    $children = $node['children'] ?? [];
+    $type         = $node['type'] ?? 'unknown';
+    $classesArray = (isset($node['classes']) && is_array($node['classes'])) ? $node['classes'] : [];
+    $rawContent   = (isset($node['content']) && is_array($node['content'])) ? $node['content'] : [];
+    $children     = (isset($node['children']) && is_array($node['children'])) ? $node['children'] : [];
+    $isPreview    = !empty($render_options['is_preview']);
+
+    // Magic-Link-Platzhalter ({{...}}) für Nicht-QueryLoop-Blöcke vor dem Rendern interpolieren
+    $content = ($type === 'queryLoop')
+        ? $rawContent
+        : interpolateBlockContent($rawContent, $type, $current_context, $page_context, $isPreview);
 
     // 2. CSS-Klassen sicher zusammenbauen (ohne Inline-Styles!)
-    $classString = '';
-    if (!empty($classesArray) && is_array($classesArray)) {
-        // Schützt vor schädlichen Eingaben und baut einen String mit Leerzeichen
-        $safeClasses = array_map('htmlspecialchars', $classesArray);
-        $classString = ' class="' . implode(' ', $safeClasses) . '"';
+    $safeClasses = [];
+    foreach ($classesArray as $cls) {
+        if (is_string($cls) && trim($cls) !== '') {
+            $safeClasses[] = htmlspecialchars(trim($cls), ENT_QUOTES, 'UTF-8');
+        }
     }
+    $classString = !empty($safeClasses) ? ' class="' . implode(' ', $safeClasses) . '"' : '';
 
     $html = '';
 
@@ -32,7 +157,9 @@ function renderBlock($node)
         case 'section':
             $html .= '<section' . $classString . '>';
             foreach ($children as $child) {
-                $html .= renderBlock($child);
+                if (is_array($child)) {
+                    $html .= renderBlock($child, $current_context, $page_context, $render_options);
+                }
             }
             $html .= '</section>';
             break;
@@ -41,27 +168,44 @@ function renderBlock($node)
         case 'grid':
             $html .= '<div' . $classString . '>';
             foreach ($children as $child) {
-                $html .= renderBlock($child);
+                if (is_array($child)) {
+                    $html .= renderBlock($child, $current_context, $page_context, $render_options);
+                }
             }
             $html .= '</div>';
             break;
 
         case 'carousel':
-            // Ein Karussell braucht oft einen inneren Wrapper für die Slides
-            $html .= '<div class="carousel-container"' . $classString . '><div class="carousel-track">';
+            $carouselClasses = implode(' ', array_merge(['carousel-container'], $safeClasses));
+            $html .= '<div class="' . $carouselClasses . '"><div class="carousel-track">';
             foreach ($children as $child) {
-                $html .= renderBlock($child);
+                if (is_array($child)) {
+                    $html .= renderBlock($child, $current_context, $page_context, $render_options);
+                }
             }
             $html .= '</div></div>';
             break;
 
         case 'queryLoop':
-            // PHASE 4 PLATZHALTER: Hier wird später die DB-Abfrage laufen 
-            // und das erste Kind-Element (z.B. ProjectCard) für jeden Treffer wiederholt.
-            $html .= '<div class="query-loop-wrapper" data-query-type="' . htmlspecialchars($content['query'] ?? 'all') . '">';
-            foreach ($children as $child) {
-                $html .= renderBlock($child);
+            $queryConfig = (isset($rawContent['query_config']) && is_array($rawContent['query_config']))
+                ? $rawContent['query_config']
+                : [];
+            $loopTable   = htmlspecialchars((string)($queryConfig['table'] ?? ''), ENT_QUOTES, 'UTF-8');
+            $loopClasses = implode(' ', array_merge(['query-loop-wrapper'], $safeClasses));
+
+            $html .= '<div class="' . $loopClasses . '"' . ($loopTable !== '' ? ' data-query-table="' . $loopTable . '"' : '') . '>';
+
+            if (!empty($children) && isset($pdo) && $pdo instanceof PDO) {
+                $rows = executeQueryLoop($pdo, $queryConfig);
+                foreach ($rows as $row) {
+                    foreach ($children as $child) {
+                        if (is_array($child)) {
+                            $html .= renderBlock($child, $row, $page_context, $render_options);
+                        }
+                    }
+                }
             }
+
             $html .= '</div>';
             break;
 
@@ -70,47 +214,52 @@ function renderBlock($node)
         // ==========================================
         case 'headline':
             $level = isset($content['level']) ? (int)$content['level'] : 2;
-            if ($level < 1 || $level > 6) $level = 2;
-            $text = htmlspecialchars($content['text'] ?? '');
-            if (!empty($text)) {
+            if ($level < 1 || $level > 6) {
+                $level = 2;
+            }
+            $text = htmlspecialchars((string)($content['text'] ?? ''), ENT_QUOTES, 'UTF-8');
+            if ($text !== '') {
                 $html .= '<h' . $level . $classString . '>' . $text . '</h' . $level . '>';
             }
             break;
 
         case 'text':
-            $textHtml = $content['html'] ?? '';
-            if (!empty($textHtml)) {
+            $textHtml = (string)($content['html'] ?? '');
+            if ($textHtml !== '') {
                 $html .= '<div' . $classString . '>' . $textHtml . '</div>';
             }
             break;
 
         case 'button':
-            $text = htmlspecialchars($content['text'] ?? 'Klicken');
-            $url = htmlspecialchars($content['url'] ?? '#');
+            $text   = htmlspecialchars((string)($content['text'] ?? 'Klicken'), ENT_QUOTES, 'UTF-8');
+            $url    = htmlspecialchars((string)($content['url'] ?? '#'), ENT_QUOTES, 'UTF-8');
             $target = !empty($content['new_tab']) ? ' target="_blank" rel="noopener noreferrer"' : '';
-            $html .= '<a href="' . $url . '"' . $classString . $target . '>' . $text . '</a>';
+            $html  .= '<a href="' . ($url !== '' ? $url : '#') . '"' . $classString . $target . '>' . $text . '</a>';
             break;
 
         case 'image':
-            global $pdo;
             $media_id = $content['media_id'] ?? null;
-            $image = get_media($pdo, $media_id);
+            $image    = get_media($pdo, $media_id);
             if ($image) {
-                $src = htmlspecialchars('/uploads/media/' . $image['filename']);
-                $alt = htmlspecialchars($image['alt_text'] ?? '');
+                $src   = htmlspecialchars('/uploads/media/' . $image['filename'], ENT_QUOTES, 'UTF-8');
+                $alt   = htmlspecialchars((string)($image['alt_text'] ?? ''), ENT_QUOTES, 'UTF-8');
                 $html .= '<img src="' . $src . '" alt="' . $alt . '"' . $classString . ' loading="lazy">';
+            } elseif ($isPreview && isset($rawContent['media_id']) && is_string($rawContent['media_id']) && strpos($rawContent['media_id'], '{{') !== false) {
+                $html .= '<div style="padding: 22px; text-align: center; border: 1px dashed rgba(223,202,155,0.45); border-radius: 6px; background: rgba(223,202,155,0.04); color: var(--gold); font-size: 0.9rem;">🖼️ Dynamisches Bild: <code>' . htmlspecialchars($rawContent['media_id'], ENT_QUOTES, 'UTF-8') . '</code></div>';
             }
             break;
 
         case 'video':
-            $video_url = htmlspecialchars($content['video_url'] ?? '');
-            $poster = htmlspecialchars($content['poster_url'] ?? '');
-            if (!empty($video_url)) {
-                // Ein simples HTML5 Video. YouTube/Vimeo iframes können hier später ergänzt werden.
-                $html .= '<div class="video-container"' . $classString . '>';
-                $html .= '<video autoplay loop muted playsinline' . ($poster ? ' poster="' . $poster . '"' : '') . '>';
+            $video_url = htmlspecialchars((string)($content['video_url'] ?? ''), ENT_QUOTES, 'UTF-8');
+            $poster    = htmlspecialchars((string)($content['poster_url'] ?? ''), ENT_QUOTES, 'UTF-8');
+            if ($video_url !== '' && $video_url !== '#') {
+                $videoClasses = implode(' ', array_merge(['video-container'], $safeClasses));
+                $html .= '<div class="' . $videoClasses . '">';
+                $html .= '<video autoplay loop muted playsinline' . ($poster !== '' ? ' poster="' . $poster . '"' : '') . '>';
                 $html .= '<source src="' . $video_url . '" type="video/mp4">';
                 $html .= '</video></div>';
+            } elseif ($isPreview && isset($rawContent['video_url']) && is_string($rawContent['video_url']) && strpos($rawContent['video_url'], '{{') !== false) {
+                $html .= '<div style="padding: 22px; text-align: center; border: 1px dashed rgba(223,202,155,0.45); border-radius: 6px; background: rgba(223,202,155,0.04); color: var(--gold); font-size: 0.9rem;">🎞️ Dynamisches Video: <code>' . htmlspecialchars($rawContent['video_url'], ENT_QUOTES, 'UTF-8') . '</code></div>';
             }
             break;
 
@@ -122,20 +271,48 @@ function renderBlock($node)
         // SMART BLOCKS (Komplexe Komponenten)
         // ==========================================
         case 'contactForm':
-            // Wir binden dein fertiges Formular-Snippet ein. 
-            // ob_start() fängt das HTML ab, anstatt es direkt auf den Bildschirm zu drucken.
             ob_start();
-            $title = $content['title'] ?? '';
+            $title    = $content['title'] ?? '';
             $subTitle = $content['subtitle'] ?? '';
-            include __DIR__ . '/../components/contact_form.php';
+            include __DIR__ . '/components/contact_form.php';
             $html .= ob_get_clean();
             break;
 
         case 'projectCard':
-            // PHASE 4 PLATZHALTER: Hier rendern wir später eine Karte, 
-            // die entweder per ID oder aus dem übergeordneten QueryLoop mit Daten gefüttert wird.
-            $project_id = $content['project_id'] ?? null;
-            $html .= '<a href="#" class="project-card placeholder"' . $classString . '>Project ' . htmlspecialchars($project_id) . ' Placeholder</a>';
+            $projectRow = null;
+            $projectId  = $content['project_id'] ?? null;
+
+            if ($projectId !== null && $projectId !== '' && is_numeric($projectId) && (int)$projectId > 0) {
+                if (!empty($current_context['id']) && (int)$current_context['id'] === (int)$projectId && isset($current_context['title'])) {
+                    $projectRow = $current_context;
+                } elseif (isset($pdo) && $pdo instanceof PDO) {
+                    $stmt = $pdo->prepare('SELECT * FROM `projects` WHERE `id` = ? LIMIT 1');
+                    $stmt->execute([(int)$projectId]);
+                    $projectRow = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+                }
+            } elseif (empty($rawContent['project_id']) && !empty($current_context) && isset($current_context['title'])) {
+                // Automatische Kontext-Übernahme, wenn eine Projekt-Karte direkt in einem projects-QueryLoop liegt
+                $projectRow = $current_context;
+            }
+
+            if ($projectRow) {
+                ob_start();
+                $project_title = (string)($projectRow['title'] ?? '');
+                $project_desc  = (string)($projectRow['description'] ?? '');
+                $image_url     = $projectRow['cover_image_id'] ?? null;
+                $project_link  = !empty($projectRow['slug'])
+                    ? '/screening-room.php?project=' . rawurlencode((string)$projectRow['slug'])
+                    : '#';
+                include __DIR__ . '/components/project_card.php';
+                $cardHtml = ob_get_clean();
+
+                if (!empty($safeClasses)) {
+                    $cardHtml = preg_replace('/class="project-card/', 'class="project-card ' . implode(' ', $safeClasses), $cardHtml, 1);
+                }
+                $html .= $cardHtml;
+            } elseif ($isPreview) {
+                $html .= '<div style="padding: 22px; text-align: center; border: 1px dashed rgba(223,202,155,0.45); border-radius: 6px; background: rgba(223,202,155,0.04); color: var(--gold); font-size: 0.9rem;">🎬 Projekt-Karte (Projekt-ID angeben oder in Query Loop ziehen)</div>';
+            }
             break;
 
         default:

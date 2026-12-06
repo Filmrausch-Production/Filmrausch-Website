@@ -317,14 +317,17 @@ const sortableOptions = {
   onStart: function () {
     document.body.classList.add("is-dragging");
   },
-  onEnd: function () {
+  onEnd: function (evt) {
     document.body.classList.remove("is-dragging");
     document
       .querySelectorAll(".sortable-dragover")
       .forEach((el) => el.classList.remove("sortable-dragover"));
 
-    // Falls der aktuell bearbeitete Block in/aus einem Query-Loop verschoben wurde,
-    // aktualisieren wir das Eigenschafts-Panel sofort auf den neuen Kontext.
+    // Falls Blöcke verschoben wurden, Vorschau und ggf. geöffnetes Panel auf neuen Loop-Kontext aktualisieren
+    if (evt && evt.item && evt.item.id && pageBlocksData[evt.item.id]) {
+      refreshSubtreePreviews(evt.item.id);
+    }
+
     const activeEditId = document.getElementById("currentEditBlockId")?.value;
     if (
       activeEditId &&
@@ -613,10 +616,37 @@ function renderQueryBuilderHtml(blockId, fieldKey) {
   `;
 }
 
+function refreshSubtreePreviews(rootBlockId) {
+  const rootEl = document.getElementById(rootBlockId);
+  if (!rootEl) return;
+
+  if (!rootEl.classList.contains("is-container")) {
+    updateBlockPreview(rootBlockId);
+    return;
+  }
+
+  rootEl
+    .querySelectorAll(".editor-block-wrapper:not(.is-container)")
+    .forEach((childEl) => {
+      if (childEl.id && pageBlocksData[childEl.id]) {
+        updateBlockPreview(childEl.id);
+      }
+    });
+}
+
 function scheduleBlockPreviewUpdate(blockId) {
   clearTimeout(previewTimeout);
   previewTimeout = setTimeout(() => {
+    const data = pageBlocksData[blockId];
+    if (!data) return;
+
     updateBlockPreview(blockId);
+
+    // Wenn die Query-Konfiguration eines QueryLoops geändert wurde, aktualisieren wir
+    // auch die Live-Vorschauen aller darin liegenden Blöcke anhand des neuen Filters/Sortings!
+    if (data.type === "queryLoop") {
+      refreshSubtreePreviews(blockId);
+    }
   }, 300);
 }
 
@@ -1071,6 +1101,12 @@ async function updateBlockPreview(blockId) {
   const previewContainer = document.getElementById(`preview_${blockId}`);
   if (!data || !previewContainer) return;
 
+  const parentLoop =
+    data.type !== "queryLoop" ? findParentQueryLoop(blockId) : null;
+  const loopQueryConfig = parentLoop
+    ? parentLoop.loopData?.content?.query_config || null
+    : null;
+
   try {
     const response = await fetch("api_preview.php", {
       method: "POST",
@@ -1079,6 +1115,8 @@ async function updateBlockPreview(blockId) {
         type: data.type,
         classes: data.classes || [],
         content: data.content || {},
+        page_id: typeof PAGE_ID !== "undefined" ? PAGE_ID : 0,
+        loop_query_config: loopQueryConfig,
       }),
     });
 

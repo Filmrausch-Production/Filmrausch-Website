@@ -134,3 +134,164 @@ function getAllowedDatabaseSchema(PDO $pdo): array
     $cachedSchema = $schema;
     return $cachedSchema;
 }
+
+/**
+ * Liefert die strikte Operator-Whitelist passend zum logischen UI-Spaltentyp.
+ */
+function getAllowedOperatorsForUiType(string $uiType): array
+{
+    switch ($uiType) {
+        case 'boolean':
+            return ['='];
+        case 'number':
+        case 'date':
+            return ['=', '!=', '<', '>'];
+        case 'string':
+        default:
+            return ['=', '!=', 'LIKE'];
+    }
+}
+
+/**
+ * Führt eine Query-Loop-Konfiguration 100 % SQL-Injection-sicher über Whitelists
+ * und PDO Prepared Statements aus.
+ *
+ * @param PDO      $pdo           Aktive Datenbankverbindung
+ * @param array    $queryConfig   Konfiguration aus data.content.query_config
+ * @param int|null $overrideLimit Optionales Limit (z. B. 1 für schnelle Editor-Einzelvorschau)
+ * @return array                  Gefundene Datensätze als assoziatives Array
+ */
+function executeQueryLoop(PDO $pdo, array $queryConfig, ?int $overrideLimit = null): array
+{
+    $schema = getAllowedDatabaseSchema($pdo);
+
+    $table = trim((string)($queryConfig['table'] ?? ''));
+    if ($table === '' || !isset($schema[$table]['columns']) || !preg_match('/^[a-zA-Z0-9_]+$/', $table)) {
+        return [];
+    }
+
+    $allowedColumns = $schema[$table]['columns'];
+    $whereClauses   = [];
+    $bindings       = [];
+
+    $rawFilters = is_array($queryConfig['filters'] ?? null) ? $queryConfig['filters'] : [];
+    foreach ($rawFilters as $filter) {
+        if (!is_array($filter)) {
+            continue;
+        }
+
+        $col = trim((string)($filter['column'] ?? ''));
+        if ($col === '' || !isset($allowedColumns[$col]) || !preg_match('/^[a-zA-Z0-9_]+$/', $col)) {
+            continue;
+        }
+
+        $colType    = $allowedColumns[$col]['type'];
+        $allowedOps = getAllowedOperatorsForUiType($colType);
+        $op         = strtoupper(trim((string)($filter['operator'] ?? '=')));
+
+        if (!in_array($op, $allowedOps, true)) {
+            continue;
+        }
+
+        $rawVal = $filter['value'] ?? null;
+
+        if ($colType === 'boolean') {
+            $whereClauses[] = "`$col` = ?";
+            $bindings[]     = [
+                'value'   => ((int)$rawVal === 1) ? 1 : 0,
+                'pdoType' => PDO::PARAM_INT,
+            ];
+        } elseif ($colType === 'number') {
+            if ($rawVal === null || trim((string)$rawVal) === '' || !is_numeric($rawVal)) {
+                continue;
+            }
+            $numStr = trim((string)$rawVal);
+            $isInt  = ctype_digit(ltrim($numStr, '+-'));
+            $whereClauses[] = "`$col` $op ?";
+            $bindings[]     = [
+                'value'   => $isInt ? (int)$numStr : (string)((float)$numStr),
+                'pdoType' => $isInt ? PDO::PARAM_INT : PDO::PARAM_STR,
+            ];
+        } elseif ($colType === 'date') {
+            $dateStr = trim((string)($rawVal ?? ''));
+            if ($dateStr === '') {
+                continue;
+            }
+            $whereClauses[] = "`$col` $op ?";
+            $bindings[]     = [
+                'value'   => $dateStr,
+                'pdoType' => PDO::PARAM_STR,
+            ];
+        } else {
+            // string
+            $valStr = (string)($rawVal ?? '');
+            if ($op === 'LIKE') {
+                if (trim($valStr) === '') {
+                    continue;
+                }
+                // Automatisch als Teilstring-Suche (%...%) binden, falls keine eigenen %-Wildcards angegeben wurden
+                $likeVal = (strpos($valStr, '%') !== false) ? $valStr : ('%' . $valStr . '%');
+                $whereClauses[] = "`$col` LIKE ?";
+                $bindings[]     = [
+                    'value'   => $likeVal,
+                    'pdoType' => PDO::PARAM_STR,
+                ];
+            } else {
+                $whereClauses[] = "`$col` $op ?";
+                $bindings[]     = [
+                    'value'   => $valStr,
+                    'pdoType' => PDO::PARAM_STR,
+                ];
+            }
+        }
+    }
+
+    // ORDER BY strikt gegen Spalten-Whitelist prüfen
+    $orderBy = trim((string)($queryConfig['orderBy'] ?? ''));
+    if ($orderBy === '' || !isset($allowedColumns[$orderBy]) || !preg_match('/^[a-zA-Z0-9_]+$/', $orderBy)) {
+        if (isset($allowedColumns['created_at'])) {
+            $orderBy = 'created_at';
+        } elseif (isset($allowedColumns['id'])) {
+            $orderBy = 'id';
+        } else {
+            $colKeys = array_keys($allowedColumns);
+            $orderBy = $colKeys[0] ?? '';
+        }
+    }
+
+    $orderDir = strtoupper(trim((string)($queryConfig['orderDir'] ?? 'DESC'))) === 'ASC' ? 'ASC' : 'DESC';
+
+    // Optionales LIMIT bestimmen (leer / null = unbegrenzt)
+    $limit = null;
+    if ($overrideLimit !== null && $overrideLimit > 0) {
+        $limit = $overrideLimit;
+    } elseif (isset($queryConfig['limit']) && $queryConfig['limit'] !== null && trim((string)$queryConfig['limit']) !== '') {
+        $parsedLimit = (int)$queryConfig['limit'];
+        if ($parsedLimit > 0) {
+            $limit = $parsedLimit;
+        }
+    }
+
+    $sql = "SELECT * FROM `$table`";
+    if (!empty($whereClauses)) {
+        $sql .= ' WHERE ' . implode(' AND ', $whereClauses);
+    }
+    if ($orderBy !== '') {
+        $sql .= " ORDER BY `$orderBy` $orderDir";
+    }
+    if ($limit !== null) {
+        $sql .= ' LIMIT ?';
+    }
+
+    $stmt = $pdo->prepare($sql);
+    $paramIdx = 1;
+    foreach ($bindings as $binding) {
+        $stmt->bindValue($paramIdx++, $binding['value'], $binding['pdoType']);
+    }
+    if ($limit !== null) {
+        $stmt->bindValue($paramIdx++, $limit, PDO::PARAM_INT);
+    }
+
+    $stmt->execute();
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
