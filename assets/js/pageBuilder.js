@@ -1,17 +1,311 @@
 const canvas = document.getElementById("editor-canvas");
 const componentsList = document.getElementById("componentsList");
 let pageBlocksData = {};
+let globalDbSchema = Object.freeze({});
 
-const MAGIC_LINK_OPTIONS = {
-  "{{project.title}}": "Projekt: Titel",
-  "{{project.description}}": "Projekt: Beschreibung",
-  "{{project.credits}}": "Projekt: Credits",
-  "{{project.video_url}}": "Projekt: Video-URL",
-  "{{project.cover_image_id}}": "Projekt: Cover-Bild ID",
-  "{{project.gallery_json}}": "Projekt: Galerie-Daten (JSON)",
-  "{{project.slug}}": "Projekt: URL-Slug (Link)",
-  "{{project.created_at}}": "Projekt: Erstellungsdatum",
-};
+const CONTAINER_TYPES = [
+  "flex_box",
+  "section",
+  "grid",
+  "carousel",
+  "queryLoop",
+];
+
+const MAGIC_LINK_FIELD_TYPES = [
+  "text",
+  "url",
+  "number",
+  "textarea",
+  "sMediaId",
+  "mMediaId",
+];
+
+const GLOBAL_MAGIC_LINK_OPTIONS = Object.freeze({
+  "{{page.title}}": "Seite: Titel",
+  "{{page.slug}}": "Seite: URL-Slug",
+});
+
+function deepFreeze(obj) {
+  if (obj && typeof obj === "object" && !Object.isFrozen(obj)) {
+    Object.freeze(obj);
+    Object.values(obj).forEach(deepFreeze);
+  }
+  return obj;
+}
+
+function escapeHtml(value) {
+  if (value === null || value === undefined) return "";
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function isMagicLinkValue(val) {
+  return (
+    typeof val === "string" &&
+    val.startsWith("{{") &&
+    val.endsWith("}}") &&
+    val.length > 4
+  );
+}
+
+// ==========================================
+// QUERY BUILDER HILFSFUNKTIONEN (SCHRITT 4.3)
+// ==========================================
+
+function getOperatorsForUiType(uiType) {
+  switch (uiType) {
+    case "boolean":
+      return [{ value: "=", label: "=" }];
+    case "number":
+    case "date":
+      return [
+        { value: "=", label: "=" },
+        { value: "!=", label: "!=" },
+        { value: "<", label: "<" },
+        { value: ">", label: ">" },
+      ];
+    case "string":
+    default:
+      return [
+        { value: "=", label: "=" },
+        { value: "!=", label: "!=" },
+        { value: "LIKE", label: "LIKE" },
+      ];
+  }
+}
+
+function getDefaultOrderColumn(table) {
+  const columns = globalDbSchema[table]?.columns || {};
+  if (columns.created_at) return "created_at";
+  if (columns.id) return "id";
+  return Object.keys(columns)[0] || "";
+}
+
+function createDefaultQueryConfig(
+  preferredTable = null,
+  includeDefaultFilter = true,
+) {
+  const availableTables = Object.keys(globalDbSchema);
+  const table =
+    preferredTable && globalDbSchema[preferredTable]
+      ? preferredTable
+      : availableTables[0] || "";
+
+  const columns = globalDbSchema[table]?.columns || {};
+  const filters = [];
+
+  if (
+    includeDefaultFilter &&
+    columns.is_visible &&
+    columns.is_visible.type === "boolean"
+  ) {
+    filters.push({ column: "is_visible", operator: "=", value: 1 });
+  }
+
+  return {
+    table: table,
+    orderBy: getDefaultOrderColumn(table),
+    orderDir: "DESC",
+    limit: null,
+    filters: filters,
+  };
+}
+
+function normalizeQueryConfig(rawConfig) {
+  if (!rawConfig || typeof rawConfig !== "object" || Array.isArray(rawConfig)) {
+    return createDefaultQueryConfig(null, true);
+  }
+
+  const availableTables = Object.keys(globalDbSchema);
+  let table = rawConfig.table || "";
+  if (availableTables.length > 0 && !globalDbSchema[table]) {
+    table = availableTables[0];
+  }
+
+  const columns = globalDbSchema[table]?.columns || {};
+  const colNames = Object.keys(columns);
+
+  let orderBy = rawConfig.orderBy || "";
+  if (colNames.length > 0 && !columns[orderBy]) {
+    orderBy = getDefaultOrderColumn(table);
+  }
+
+  const orderDir = rawConfig.orderDir === "ASC" ? "ASC" : "DESC";
+
+  let limit = null;
+  if (
+    rawConfig.limit !== null &&
+    rawConfig.limit !== undefined &&
+    String(rawConfig.limit).trim() !== ""
+  ) {
+    const parsed = parseInt(rawConfig.limit, 10);
+    if (!Number.isNaN(parsed) && parsed > 0) {
+      limit = parsed;
+    }
+  }
+
+  const rawFilters = Array.isArray(rawConfig.filters) ? rawConfig.filters : [];
+  const filters = rawFilters
+    .map((f) => {
+      if (!f || typeof f !== "object") return null;
+      let col = f.column || "";
+      if (colNames.length > 0 && !columns[col]) {
+        col = colNames[0];
+      }
+      if (!col) return null;
+
+      const colType = columns[col]?.type || "string";
+      const allowedOps = getOperatorsForUiType(colType).map((o) => o.value);
+      const operator = allowedOps.includes(f.operator)
+        ? f.operator
+        : allowedOps[0];
+
+      let value = f.value;
+      if (colType === "boolean") {
+        value = Number(value) === 1 ? 1 : 0;
+      } else if (value === null || value === undefined) {
+        value = "";
+      }
+
+      return { column: col, operator: operator, value: value };
+    })
+    .filter(Boolean);
+
+  return {
+    table: table,
+    orderBy: orderBy,
+    orderDir: orderDir,
+    limit: limit,
+    filters: filters,
+  };
+}
+
+function getBlockOverlayTitle(data) {
+  if (data.type === "queryLoop") {
+    const tbl = data.content?.query_config?.table;
+    const tblLabel =
+      tbl && globalDbSchema[tbl] ? globalDbSchema[tbl].label : "Keine Quelle";
+    return `🔁 ${escapeHtml(data.compName)}: ${escapeHtml(tblLabel)}`;
+  }
+  return escapeHtml(data.compName);
+}
+
+function refreshBlockOverlayTitle(blockId) {
+  const data = pageBlocksData[blockId];
+  const overlaySpan = document.querySelector(
+    `#${blockId} > .editor-block-overlay > span`,
+  );
+  if (data && overlaySpan) {
+    overlaySpan.innerHTML = getBlockOverlayTitle(data);
+  }
+}
+
+// ==========================================
+// CONTEXT-AWARE MAGIC LINKS (SCHRITT 4.4)
+// ==========================================
+
+function findParentQueryLoop(blockId) {
+  const blockEl = document.getElementById(blockId);
+  if (!blockEl) return null;
+
+  let ancestor = blockEl.parentElement
+    ? blockEl.parentElement.closest(".editor-block-wrapper")
+    : null;
+
+  while (ancestor) {
+    const ancestorData = pageBlocksData[ancestor.id];
+    if (ancestorData && ancestorData.type === "queryLoop") {
+      return {
+        loopBlockId: ancestor.id,
+        loopData: ancestorData,
+      };
+    }
+    ancestor = ancestor.parentElement
+      ? ancestor.parentElement.closest(".editor-block-wrapper")
+      : null;
+  }
+
+  return null;
+}
+
+function getMagicLinkContext(blockId) {
+  const parentLoop = findParentQueryLoop(blockId);
+  if (!parentLoop) {
+    return {
+      inLoop: false,
+      loopBlockId: null,
+      table: null,
+      tableLabel: null,
+      loopOptions: {},
+      globalOptions: GLOBAL_MAGIC_LINK_OPTIONS,
+    };
+  }
+
+  const loopData = parentLoop.loopData;
+  loopData.content = loopData.content || {};
+  loopData.content.query_config = normalizeQueryConfig(
+    loopData.content.query_config,
+  );
+
+  const table = loopData.content.query_config.table;
+  const tableSchema =
+    table && globalDbSchema[table] ? globalDbSchema[table] : null;
+  const loopOptions = {};
+
+  if (tableSchema && tableSchema.columns) {
+    for (const col of Object.values(tableSchema.columns)) {
+      loopOptions[`{{${col.name}}}`] = `${col.label} (${col.name})`;
+    }
+  }
+
+  return {
+    inLoop: true,
+    loopBlockId: parentLoop.loopBlockId,
+    table: table,
+    tableLabel: tableSchema ? tableSchema.label : table,
+    loopOptions: loopOptions,
+    globalOptions: GLOBAL_MAGIC_LINK_OPTIONS,
+  };
+}
+
+function pickDefaultMagicLink(context, fieldKey, fieldType) {
+  const loopOpts = context.loopOptions || {};
+  const loopKeys = Object.keys(loopOpts);
+
+  if (context.inLoop && loopKeys.length > 0) {
+    // 1. Exakter Namens-Treffer (z. B. Feld "title" -> "{{title}}" oder "video_url" -> "{{video_url}}")
+    if (loopOpts[`{{${fieldKey}}}`]) {
+      return `{{${fieldKey}}}`;
+    }
+    // 2. Sinnvolle Typ-Präferenz innerhalb der aktuellen Tabelle (ohne hartcodierte Pflicht)
+    if (fieldType === "sMediaId" && loopOpts["{{cover_image_id}}"]) {
+      return "{{cover_image_id}}";
+    }
+    if (fieldType === "mMediaId" && loopOpts["{{gallery_json}}"]) {
+      return "{{gallery_json}}";
+    }
+    if (fieldType === "textarea" && loopOpts["{{description}}"]) {
+      return "{{description}}";
+    }
+    if (fieldType === "url" && loopOpts["{{slug}}"]) {
+      return "{{slug}}";
+    }
+    if (loopOpts["{{title}}"]) {
+      return "{{title}}";
+    }
+    return loopKeys[0];
+  }
+
+  return Object.keys(context.globalOptions)[0] || "{{page.title}}";
+}
+
+// ==========================================
+// SORTABLEJS DRAG & DROP
+// ==========================================
 
 const sortableOptions = {
   group: "shared",
@@ -28,6 +322,17 @@ const sortableOptions = {
     document
       .querySelectorAll(".sortable-dragover")
       .forEach((el) => el.classList.remove("sortable-dragover"));
+
+    // Falls der aktuell bearbeitete Block in/aus einem Query-Loop verschoben wurde,
+    // aktualisieren wir das Eigenschafts-Panel sofort auf den neuen Kontext.
+    const activeEditId = document.getElementById("currentEditBlockId")?.value;
+    if (
+      activeEditId &&
+      pageBlocksData[activeEditId] &&
+      document.getElementById("panelViewEditor")?.style.display === "flex"
+    ) {
+      openBlockEditor(activeEditId);
+    }
   },
   onMove: function (evt) {
     document
@@ -67,6 +372,10 @@ document.querySelectorAll(".component-add-btn").forEach((btn) => {
   });
 });
 
+// ==========================================
+// BLOCK-ERSTELLUNG & BAUM-VERWALTUNG
+// ==========================================
+
 function createNewBlock(
   compId,
   schemaString,
@@ -80,28 +389,26 @@ function createNewBlock(
   } catch (e) {}
 
   const blockId = "block_" + Math.random().toString(36).substr(2, 9);
-
-  const isContainer = [
-    "flex_box",
-    "section",
-    "grid",
-    "carousel",
-    "queryLoop",
-  ].includes(schema.type || "text");
-
+  const blockType = schema.type || "text";
+  const isContainer = CONTAINER_TYPES.includes(blockType);
   const initialClasses = getDefaultClasses(schema);
+  const initialContent = {};
+
+  if (blockType === "queryLoop") {
+    initialContent.query_config = createDefaultQueryConfig(null, true);
+  }
 
   pageBlocksData[blockId] = {
     compId: compId,
     compName: compName,
     schema: schema,
-    type: schema.type || "text",
-    content: {},
+    type: blockType,
+    content: initialContent,
     classes: initialClasses,
   };
 
   const wrapper = document.createElement("div");
-  wrapper.className = `editor-block-wrapper ${isContainer ? "is-container" : "is-atom"}`;
+  wrapper.className = `editor-block-wrapper ${isContainer ? "is-container" : "is-atom"}${blockType === "queryLoop" ? " is-query-loop" : ""}`;
   wrapper.id = blockId;
 
   const dropzoneHtml = isContainer
@@ -110,7 +417,7 @@ function createNewBlock(
 
   wrapper.innerHTML = `
         <div class="editor-block-overlay">
-            <span>${compName}</span>
+            <span>${getBlockOverlayTitle(pageBlocksData[blockId])}</span>
             <button class="admin-btn-outline admin-btn-small" onclick="openBlockEditor('${blockId}')">✎ Bearbeiten</button>
             <button class="admin-btn-delete admin-btn-small" onclick="removeBlock('${blockId}')">✕</button>
         </div>
@@ -140,7 +447,7 @@ function createNewBlock(
 }
 
 function getDefaultClasses(schema) {
-  let classes = [];
+  const classes = [];
   if (schema.styles) {
     for (const key in schema.styles) {
       const styleConfig = schema.styles[key];
@@ -156,16 +463,320 @@ function getDefaultClasses(schema) {
   return classes;
 }
 
+// ==========================================
+// QUERY BUILDER RENDERING & EVENTS (SCHRITT 4.3)
+// ==========================================
+
+function renderQueryFilterRowsHtml(blockId, fieldKey, cfg) {
+  const columns = globalDbSchema[cfg.table]?.columns || {};
+  const colEntries = Object.values(columns);
+
+  if (!cfg.filters || cfg.filters.length === 0) {
+    return `<div class="qb-empty-filters">Keine Filter gesetzt (alle Einträge werden geladen).</div>`;
+  }
+
+  return cfg.filters
+    .map((filter, idx) => {
+      const selectedCol = columns[filter.column]
+        ? filter.column
+        : colEntries[0]?.name || "";
+      const colType = columns[selectedCol]?.type || "string";
+      const operators = getOperatorsForUiType(colType);
+
+      const colOptionsHtml = colEntries
+        .map(
+          (c) =>
+            `<option value="${escapeHtml(c.name)}" ${c.name === selectedCol ? "selected" : ""}>${escapeHtml(c.label)}</option>`,
+        )
+        .join("");
+
+      let bottomRowHtml = "";
+
+      if (colType === "boolean") {
+        const isChecked = Number(filter.value) === 1;
+        bottomRowHtml = `
+          <span class="qb-fixed-op" title="Operator fest auf Gleichheit (=) gesetzt">=</span>
+          <label class="admin-toggle-label qb-bool-toggle">
+            <input type="checkbox" class="admin-toggle-slider" ${isChecked ? "checked" : ""} onchange="onQueryFilterBoolChange('${blockId}', '${fieldKey}', ${idx}, this.checked)">
+            <span id="qb_bool_lbl_${blockId}_${fieldKey}_${idx}" class="text-sm">${isChecked ? "Ja (1)" : "Nein (0)"}</span>
+          </label>
+        `;
+      } else {
+        const opOptionsHtml = operators
+          .map(
+            (op) =>
+              `<option value="${escapeHtml(op.value)}" ${op.value === filter.operator ? "selected" : ""}>${escapeHtml(op.label)}</option>`,
+          )
+          .join("");
+
+        const inputType =
+          colType === "number"
+            ? "number"
+            : colType === "date"
+              ? "date"
+              : "text";
+        const stepAttr = colType === "number" ? 'step="any"' : "";
+        const placeholder =
+          colType === "string"
+            ? 'placeholder="Wert..."'
+            : colType === "number"
+              ? 'placeholder="0"'
+              : "";
+
+        bottomRowHtml = `
+          <select class="admin-input qb-op-select" onchange="onQueryFilterOperatorChange('${blockId}', '${fieldKey}', ${idx}, this.value)">
+            ${opOptionsHtml}
+          </select>
+          <input type="${inputType}" ${stepAttr} ${placeholder} class="admin-input qb-val-input" value="${escapeHtml(filter.value ?? "")}" oninput="onQueryFilterValueChange('${blockId}', '${fieldKey}', ${idx}, this.value)">
+        `;
+      }
+
+      return `
+        <div class="qb-filter-item">
+          <div class="qb-filter-top">
+            <select class="admin-input" onchange="onQueryFilterColumnChange('${blockId}', '${fieldKey}', ${idx}, this.value)">
+              ${colOptionsHtml}
+            </select>
+            <button type="button" class="qb-remove-filter-btn" onclick="removeQueryFilter('${blockId}', '${fieldKey}', ${idx})" title="Filter entfernen">✕</button>
+          </div>
+          <div class="qb-filter-bottom">
+            ${bottomRowHtml}
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+function renderQueryBuilderHtml(blockId, fieldKey) {
+  const data = pageBlocksData[blockId];
+  data.content[fieldKey] = normalizeQueryConfig(data.content[fieldKey]);
+  const cfg = data.content[fieldKey];
+
+  const tableEntries = Object.entries(globalDbSchema);
+  if (tableEntries.length === 0) {
+    return `<div class="query-builder-card"><p class="td-muted text-sm">Keine freigegebenen Tabellen im Datenbank-Schema verfügbar.</p></div>`;
+  }
+
+  const tableOptionsHtml = tableEntries
+    .map(
+      ([tblName, tblInfo]) =>
+        `<option value="${escapeHtml(tblName)}" ${tblName === cfg.table ? "selected" : ""}>${escapeHtml(tblInfo.label)}</option>`,
+    )
+    .join("");
+
+  const columns = globalDbSchema[cfg.table]?.columns || {};
+  const orderColOptionsHtml = Object.values(columns)
+    .map(
+      (c) =>
+        `<option value="${escapeHtml(c.name)}" ${c.name === cfg.orderBy ? "selected" : ""}>${escapeHtml(c.label)}</option>`,
+    )
+    .join("");
+
+  const limitVal = cfg.limit !== null ? escapeHtml(cfg.limit) : "";
+
+  return `
+    <div class="query-builder-card" id="qb_card_${blockId}_${fieldKey}">
+      <div class="qb-field-group">
+        <span class="qb-sublabel">Tabelle / Quelle</span>
+        <select class="admin-input" onchange="onQueryTableChange('${blockId}', '${fieldKey}', this.value)">
+          ${tableOptionsHtml}
+        </select>
+      </div>
+
+      <div class="qb-field-group">
+        <span class="qb-sublabel">Sortierung</span>
+        <div class="qb-sort-row">
+          <select class="admin-input qb-order-col" onchange="onQueryOrderChange('${blockId}', '${fieldKey}', 'orderBy', this.value)">
+            ${orderColOptionsHtml}
+          </select>
+          <select class="admin-input qb-order-dir" onchange="onQueryOrderChange('${blockId}', '${fieldKey}', 'orderDir', this.value)">
+            <option value="DESC" ${cfg.orderDir === "DESC" ? "selected" : ""}>DESC ↓</option>
+            <option value="ASC" ${cfg.orderDir === "ASC" ? "selected" : ""}>ASC ↑</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="qb-field-group">
+        <span class="qb-sublabel">Limit (Max. Einträge)</span>
+        <input type="number" min="1" step="1" class="admin-input" placeholder="Unbegrenzt" value="${limitVal}" oninput="onQueryLimitChange('${blockId}', '${fieldKey}', this.value)">
+      </div>
+
+      <div class="qb-field-group">
+        <span class="qb-sublabel">Filter-Bedingungen</span>
+        <div class="qb-filters-list" id="qb_filters_${blockId}_${fieldKey}">
+          ${renderQueryFilterRowsHtml(blockId, fieldKey, cfg)}
+        </div>
+        <button type="button" class="qb-add-filter-btn" onclick="addQueryFilter('${blockId}', '${fieldKey}')">+ Filter hinzufügen</button>
+      </div>
+    </div>
+  `;
+}
+
+function scheduleBlockPreviewUpdate(blockId) {
+  clearTimeout(previewTimeout);
+  previewTimeout = setTimeout(() => {
+    updateBlockPreview(blockId);
+  }, 300);
+}
+
+function refreshQueryFilterListDom(blockId, fieldKey) {
+  const cfg = pageBlocksData[blockId]?.content?.[fieldKey];
+  const container = document.getElementById(
+    `qb_filters_${blockId}_${fieldKey}`,
+  );
+  if (cfg && container) {
+    container.innerHTML = renderQueryFilterRowsHtml(blockId, fieldKey, cfg);
+  }
+}
+
+function onQueryTableChange(blockId, fieldKey, newTable) {
+  const data = pageBlocksData[blockId];
+  if (!data || !globalDbSchema[newTable]) return;
+
+  data.content[fieldKey] = createDefaultQueryConfig(newTable, true);
+  refreshBlockOverlayTitle(blockId);
+  openBlockEditor(blockId);
+  scheduleBlockPreviewUpdate(blockId);
+}
+
+function onQueryOrderChange(blockId, fieldKey, prop, value) {
+  const cfg = pageBlocksData[blockId]?.content?.[fieldKey];
+  if (!cfg) return;
+
+  if (prop === "orderBy") {
+    const columns = globalDbSchema[cfg.table]?.columns || {};
+    if (columns[value]) cfg.orderBy = value;
+  } else if (prop === "orderDir") {
+    cfg.orderDir = value === "ASC" ? "ASC" : "DESC";
+  }
+
+  scheduleBlockPreviewUpdate(blockId);
+}
+
+function onQueryLimitChange(blockId, fieldKey, rawValue) {
+  const cfg = pageBlocksData[blockId]?.content?.[fieldKey];
+  if (!cfg) return;
+
+  const trimmed = String(rawValue).trim();
+  if (trimmed === "") {
+    cfg.limit = null;
+  } else {
+    const parsed = parseInt(trimmed, 10);
+    cfg.limit = !Number.isNaN(parsed) && parsed > 0 ? parsed : null;
+  }
+
+  scheduleBlockPreviewUpdate(blockId);
+}
+
+function addQueryFilter(blockId, fieldKey) {
+  const cfg = pageBlocksData[blockId]?.content?.[fieldKey];
+  if (!cfg) return;
+
+  const columns = globalDbSchema[cfg.table]?.columns || {};
+  const firstCol = Object.values(columns)[0];
+  if (!firstCol) return;
+
+  const defaultVal = firstCol.type === "boolean" ? 1 : "";
+  cfg.filters.push({
+    column: firstCol.name,
+    operator: "=",
+    value: defaultVal,
+  });
+
+  refreshQueryFilterListDom(blockId, fieldKey);
+  scheduleBlockPreviewUpdate(blockId);
+}
+
+function removeQueryFilter(blockId, fieldKey, filterIndex) {
+  const cfg = pageBlocksData[blockId]?.content?.[fieldKey];
+  if (!cfg || !Array.isArray(cfg.filters)) return;
+
+  cfg.filters.splice(filterIndex, 1);
+  refreshQueryFilterListDom(blockId, fieldKey);
+  scheduleBlockPreviewUpdate(blockId);
+}
+
+function onQueryFilterColumnChange(blockId, fieldKey, filterIndex, newColumn) {
+  const cfg = pageBlocksData[blockId]?.content?.[fieldKey];
+  const filter = cfg?.filters?.[filterIndex];
+  const colInfo = globalDbSchema[cfg?.table]?.columns?.[newColumn];
+  if (!filter || !colInfo) return;
+
+  const prevColInfo = globalDbSchema[cfg.table]?.columns?.[filter.column];
+  const allowedOps = getOperatorsForUiType(colInfo.type).map((o) => o.value);
+
+  filter.column = newColumn;
+  if (!allowedOps.includes(filter.operator)) {
+    filter.operator = allowedOps[0];
+  }
+
+  // Bei Wechsel des Datentyps den Eingabewert passend zurücksetzen
+  if (!prevColInfo || prevColInfo.type !== colInfo.type) {
+    filter.value = colInfo.type === "boolean" ? 1 : "";
+  }
+
+  refreshQueryFilterListDom(blockId, fieldKey);
+  scheduleBlockPreviewUpdate(blockId);
+}
+
+function onQueryFilterOperatorChange(blockId, fieldKey, filterIndex, newOp) {
+  const cfg = pageBlocksData[blockId]?.content?.[fieldKey];
+  const filter = cfg?.filters?.[filterIndex];
+  if (!filter) return;
+
+  const colType =
+    globalDbSchema[cfg.table]?.columns?.[filter.column]?.type || "string";
+  const allowedOps = getOperatorsForUiType(colType).map((o) => o.value);
+  if (allowedOps.includes(newOp)) {
+    filter.operator = newOp;
+    scheduleBlockPreviewUpdate(blockId);
+  }
+}
+
+function onQueryFilterBoolChange(blockId, fieldKey, filterIndex, isChecked) {
+  const cfg = pageBlocksData[blockId]?.content?.[fieldKey];
+  const filter = cfg?.filters?.[filterIndex];
+  if (!filter) return;
+
+  filter.operator = "=";
+  filter.value = isChecked ? 1 : 0;
+
+  const lbl = document.getElementById(
+    `qb_bool_lbl_${blockId}_${fieldKey}_${filterIndex}`,
+  );
+  if (lbl) {
+    lbl.innerText = isChecked ? "Ja (1)" : "Nein (0)";
+  }
+
+  scheduleBlockPreviewUpdate(blockId);
+}
+
+function onQueryFilterValueChange(blockId, fieldKey, filterIndex, newValue) {
+  const cfg = pageBlocksData[blockId]?.content?.[fieldKey];
+  const filter = cfg?.filters?.[filterIndex];
+  if (!filter) return;
+
+  filter.value = newValue;
+  scheduleBlockPreviewUpdate(blockId);
+}
+
+// ==========================================
+// EIGENSCHAFTS-PANEL & FORMULAR-GENERATOR
+// ==========================================
+
 let previewTimeout = null;
 function autoSaveBlockData(blockId) {
   clearTimeout(previewTimeout);
   const data = pageBlocksData[blockId];
+  if (!data) return;
 
   if (data.schema.content) {
     for (const [key, typeDef] of Object.entries(data.schema.content)) {
-      const inputEl = document.getElementById(`input_content_${key}`);
       const type = typeof typeDef === "object" ? typeDef.type : typeDef;
+      if (type === "queryBuilder") continue;
 
+      const inputEl = document.getElementById(`input_content_${key}`);
       if (inputEl) {
         data.content[key] =
           type === "checkbox" ? (inputEl.checked ? 1 : 0) : inputEl.value;
@@ -186,25 +797,81 @@ function autoSaveBlockData(blockId) {
       }
     }
   }
+
   const dropzone = document.getElementById(`dropzone_${blockId}`);
   if (dropzone) {
     dropzone.className = "editor-dropzone " + data.classes.join(" ");
   }
 
-  previewTimeout = setTimeout(() => {
-    updateBlockPreview(blockId);
-  }, 300);
+  scheduleBlockPreviewUpdate(blockId);
+}
+
+function saveBlockData() {
+  const activeBlockId = document.getElementById("currentEditBlockId")?.value;
+  if (activeBlockId && pageBlocksData[activeBlockId]) {
+    autoSaveBlockData(activeBlockId);
+    clearTimeout(previewTimeout);
+    updateBlockPreview(activeBlockId);
+  }
+}
+
+function renderMagicLinkSelectHtml(blockId, key, currentVal, magicContext) {
+  const loopEntries = Object.entries(magicContext.loopOptions || {});
+  const globalEntries = Object.entries(magicContext.globalOptions || {});
+  const hasMatchInLoop = loopEntries.some(([k]) => k === currentVal);
+  const hasMatchInGlobal = globalEntries.some(([k]) => k === currentVal);
+
+  let html = `<select id="input_content_${key}" class="admin-input" onchange="autoSaveBlockData('${blockId}')">`;
+
+  if (currentVal && !hasMatchInLoop && !hasMatchInGlobal) {
+    html += `<option value="${escapeHtml(currentVal)}" selected>⚠️ Nicht im Kontext (${escapeHtml(currentVal)})</option>`;
+  }
+
+  if (magicContext.inLoop && loopEntries.length > 0) {
+    html += `<optgroup label="🔁 ${escapeHtml(magicContext.tableLabel)} (Query Loop)">`;
+    for (const [mlVal, mlLabel] of loopEntries) {
+      const isSelected = currentVal === mlVal ? "selected" : "";
+      html += `<option value="${escapeHtml(mlVal)}" ${isSelected}>${escapeHtml(mlLabel)}</option>`;
+    }
+    html += `</optgroup>`;
+  }
+
+  if (globalEntries.length > 0) {
+    html += `<optgroup label="📄 Aktuelle Seite (Global)">`;
+    for (const [mlVal, mlLabel] of globalEntries) {
+      const isSelected = currentVal === mlVal ? "selected" : "";
+      html += `<option value="${escapeHtml(mlVal)}" ${isSelected}>${escapeHtml(mlLabel)}</option>`;
+    }
+    html += `</optgroup>`;
+  }
+
+  html += `</select>`;
+
+  if (magicContext.inLoop && loopEntries.length > 0) {
+    html += `<small class="magic-link-hint is-connected">🔁 Dynamisch verknüpft mit <strong>${escapeHtml(magicContext.tableLabel)}</strong>.</small>`;
+  } else {
+    html += `<small class="magic-link-hint">💡 Außerhalb eines Query Loops sind globale Seiten-Platzhalter verfügbar. Ziehe den Block in einen <strong>Query Loop</strong>, um Datenbank-Spalten zu binden.</small>`;
+  }
+
+  return html;
 }
 
 function openBlockEditor(blockId) {
+  const wrapperEl = document.getElementById(blockId);
+  const data = pageBlocksData[blockId];
+  if (!wrapperEl || !data) return;
+
   document
     .querySelectorAll(".editor-block-wrapper")
     .forEach((el) => el.classList.remove("is-editing"));
-  document.getElementById(blockId).classList.add("is-editing");
+  wrapperEl.classList.add("is-editing");
 
-  const data = pageBlocksData[blockId];
   document.getElementById("currentEditBlockId").value = blockId;
   document.getElementById("blockEditorTitle").innerText = data.compName;
+
+  // Kontext für Magic Links einmalig per DOM-Traversal für diesen Block ermitteln
+  const magicContext =
+    data.type !== "queryLoop" ? getMagicLinkContext(blockId) : null;
 
   let formFields = "";
 
@@ -231,90 +898,94 @@ function openBlockEditor(blockId) {
         }
       }
 
-      // ... (Dein Code für let label = "" und checkBoxLabel bleibt unberührt) ...
-
-      // NEU: Magic Link Check
-      const isMagicLink =
-        typeof val === "string" && val.startsWith("{{") && val.endsWith("}}");
-      const supportsMagicLink = [
-        "text",
-        "url",
-        "number",
-        "textarea",
-        "sMediaId",
-        "mMediaId",
-      ].includes(type);
+      // Query Loop / queryBuilder ist kategorisch von Magic Links ausgeschlossen
+      const supportsMagicLink =
+        data.type !== "queryLoop" && MAGIC_LINK_FIELD_TYPES.includes(type);
+      const isMagicLink = supportsMagicLink && isMagicLinkValue(val);
 
       formFields += `<div class="admin-form-group">`;
 
-      // Label & 🔗-Icon rendern (Icon nur bei unterstützten Feldern)
       if (supportsMagicLink) {
-        const iconColor = isMagicLink ? "var(--gold)" : "rgba(255,255,255,0.3)";
-        formFields += `
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
-                <label class="admin-label" style="margin: 0;">${label}</label>
-                <button type="button" style="background: none; border: none; cursor: pointer; font-size: 1rem; padding: 0; transition: 0.2s; color: ${iconColor};" onclick="toggleMagicLink('${blockId}', '${key}')" title="Dynamischen Wert binden">🔗</button>
-            </div>
-          `;
-      } else {
-        formFields += `<label class="admin-label">${label}</label>`;
-      }
+        const activeClass = isMagicLink ? "is-active" : "";
+        const btnColor = isMagicLink ? "var(--gold)" : "rgba(255,255,255,0.35)";
+        const btnTitle = isMagicLink
+          ? "Dynamische Verknüpfung lösen (statischen Wert eingeben)"
+          : magicContext && magicContext.inLoop
+            ? `Feld aus "${magicContext.tableLabel}" dynamisch binden`
+            : "Dynamischen Platzhalter binden";
 
-      // Input ODER Magic Link Dropdown rendern
-      if (isMagicLink && supportsMagicLink) {
-        formFields += `<select id="input_content_${key}" class="admin-input" onchange="autoSaveBlockData('${blockId}')">`;
-        for (const [mlVal, mlLabel] of Object.entries(MAGIC_LINK_OPTIONS)) {
-          const isSelected = val === mlVal ? "selected" : "";
-          formFields += `<option value="${mlVal}" ${isSelected}>${mlLabel}</option>`;
-        }
-        formFields += `</select>`;
-      } else {
-        switch (type) {
-          case "text":
-          case "url":
-          case "number":
-            const inputType = type === "url" ? "text" : type;
-            formFields += `<input type="${inputType}" id="input_content_${key}" class="admin-input" value="${val}" oninput="autoSaveBlockData('${blockId}')">`;
-            break;
-          case "textarea":
-            formFields += `<textarea id="input_content_${key}" class="admin-input" rows="4" oninput="autoSaveBlockData('${blockId}')">${val}</textarea>`;
-            break;
-          case "sMediaId":
-          case "mMediaId":
-            const mode = type === "sMediaId" ? "single" : "multiple";
-            formFields += `
-          <div style="display: flex; gap: 10px;">
-            <input type="text" id="input_content_${key}" class="admin-input" value="${val}" readonly placeholder="Media ID" onchange="autoSaveBlockData('${blockId}')">
-            <button type="button" class="admin-btn-outline" onclick="openMediaManager({ mode: '${mode}', onSelect: (res) => {
-              document.getElementById('input_content_${key}').value = Array.isArray(res) ? res.join(', ') : res;
-              autoSaveBlockData('${blockId}');
-            }})">Wählen</button>
+        formFields += `
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+            <label class="admin-label" style="margin: 0;">${escapeHtml(label)}</label>
+            <button type="button" class="magic-link-btn ${activeClass}" style="color: ${btnColor};" onclick="toggleMagicLink('${blockId}', '${key}')" title="${escapeHtml(btnTitle)}">🔗</button>
           </div>
         `;
+      } else if (type !== "checkbox") {
+        formFields += `<label class="admin-label">${escapeHtml(label)}</label>`;
+      }
+
+      if (isMagicLink && supportsMagicLink) {
+        formFields += renderMagicLinkSelectHtml(
+          blockId,
+          key,
+          val,
+          magicContext,
+        );
+      } else {
+        switch (type) {
+          case "queryBuilder":
+            formFields += renderQueryBuilderHtml(blockId, key);
             break;
-          case "checkbox":
+          case "text":
+          case "url":
+          case "number": {
+            const inputType = type === "url" ? "text" : type;
+            formFields += `<input type="${inputType}" id="input_content_${key}" class="admin-input" value="${escapeHtml(val)}" oninput="autoSaveBlockData('${blockId}')">`;
+            break;
+          }
+          case "textarea":
+            formFields += `<textarea id="input_content_${key}" class="admin-input" rows="4" oninput="autoSaveBlockData('${blockId}')">${escapeHtml(val)}</textarea>`;
+            break;
+          case "sMediaId":
+          case "mMediaId": {
+            const mode = type === "sMediaId" ? "single" : "multiple";
+            formFields += `
+              <div style="display: flex; gap: 10px;">
+                <input type="text" id="input_content_${key}" class="admin-input" value="${escapeHtml(val)}" readonly placeholder="Media ID" onchange="autoSaveBlockData('${blockId}')">
+                <button type="button" class="admin-btn-outline" onclick="openMediaManager({ mode: '${mode}', onSelect: (res) => {
+                  document.getElementById('input_content_${key}').value = Array.isArray(res) ? res.join(', ') : res;
+                  autoSaveBlockData('${blockId}');
+                }})">Wählen</button>
+              </div>
+            `;
+            break;
+          }
+          case "checkbox": {
             const checked = val ? "checked" : "";
             formFields += `
-          <label class="admin-toggle-label">
-            <input type="checkbox" id="input_content_${key}" value="1" class="admin-toggle-checkbox" ${checked} onchange="autoSaveBlockData('${blockId}')">
-            ${checkBoxLabel ? checkBoxLabel : label}
-          </label>
-        `;
+              <label class="admin-toggle-label">
+                <input type="checkbox" id="input_content_${key}" value="1" class="admin-toggle-checkbox" ${checked} onchange="autoSaveBlockData('${blockId}')">
+                ${escapeHtml(checkBoxLabel ? checkBoxLabel : label)}
+              </label>
+            `;
             break;
+          }
           case "select":
             formFields += `<select id="input_content_${key}" class="admin-input" onchange="autoSaveBlockData('${blockId}')">`;
-            for (const [optVal, optLabel] of Object.entries(typeDef.options)) {
-              const isSelected = val == optVal ? "selected" : "";
-              formFields += `<option value="${optVal}" ${isSelected}>${optLabel}</option>`;
+            for (const [optVal, optLabel] of Object.entries(
+              typeDef.options || {},
+            )) {
+              const isSelected = String(val) === String(optVal) ? "selected" : "";
+              formFields += `<option value="${escapeHtml(optVal)}" ${isSelected}>${escapeHtml(optLabel)}</option>`;
             }
             formFields += `</select>`;
             break;
           case "wysiwyg":
             formFields += `
-          <div style="margin-bottom: 20px;">
-            <div id="editor_${key}" class="ci-quill-editor">${val}</div>
-          </div>
-          `;
+              <div style="margin-bottom: 20px;">
+                <div id="editor_${key}" class="ci-quill-editor">${val}</div>
+              </div>
+            `;
             break;
           default:
             break;
@@ -331,7 +1002,7 @@ function openBlockEditor(blockId) {
       formFields += `<div class="admin-form-group">`;
 
       if (styleConfig.type === "select") {
-        formFields += `<label class="admin-label">${styleConfig.label}</label>`;
+        formFields += `<label class="admin-label">${escapeHtml(styleConfig.label)}</label>`;
         formFields += `<select id="input_style_${key}" class="admin-input" onchange="autoSaveBlockData('${blockId}')">`;
         for (const [classValue, optionName] of Object.entries(
           styleConfig.options,
@@ -340,17 +1011,17 @@ function openBlockEditor(blockId) {
           const isSelected =
             classValue !== "" &&
             classesToCheck.every((c) => (data.classes || []).includes(c));
-          formFields += `<option value="${classValue}" ${isSelected ? "selected" : ""}>${optionName}</option>`;
+          formFields += `<option value="${escapeHtml(classValue)}" ${isSelected ? "selected" : ""}>${escapeHtml(optionName)}</option>`;
         }
         formFields += `</select>`;
       } else if (styleConfig.type === "checkbox") {
         const isChecked = (data.classes || []).includes(styleConfig.classValue);
         formFields += `
-                    <label class="admin-toggle-label">
-                        <input type="checkbox" id="input_style_${key}" value="${styleConfig.classValue}" class="admin-toggle-checkbox" ${isChecked ? "checked" : ""} onchange="autoSaveBlockData('${blockId}')">
-                        ${styleConfig.label}
-                    </label>
-                `;
+          <label class="admin-toggle-label">
+            <input type="checkbox" id="input_style_${key}" value="${escapeHtml(styleConfig.classValue)}" class="admin-toggle-checkbox" ${isChecked ? "checked" : ""} onchange="autoSaveBlockData('${blockId}')">
+            ${escapeHtml(styleConfig.label)}
+          </label>
+        `;
       }
       formFields += `</div>`;
     }
@@ -360,7 +1031,8 @@ function openBlockEditor(blockId) {
     formFields || '<p class="td-muted">Keine Einstellungen verfügbar.</p>';
 
   if (data.schema.content) {
-    for (const [key, type] of Object.entries(data.schema.content)) {
+    for (const [key, typeDef] of Object.entries(data.schema.content)) {
+      const type = typeof typeDef === "object" ? typeDef.type : typeDef;
       if (type === "wysiwyg") {
         const quill = new Quill(`#editor_${key}`, {
           theme: "snow",
@@ -375,15 +1047,12 @@ function openBlockEditor(blockId) {
 
         quill.on("text-change", () => {
           data.content[key] = quill.root.innerHTML;
-
-          clearTimeout(previewTimeout);
-          previewTimeout = setTimeout(() => {
-            updateBlockPreview(blockId);
-          }, 300);
+          scheduleBlockPreviewUpdate(blockId);
         });
       }
     }
   }
+
   document.getElementById("panelViewComponents").style.display = "none";
   document.getElementById("panelViewEditor").style.display = "flex";
 }
@@ -400,12 +1069,12 @@ function closeBlockEditor() {
 async function updateBlockPreview(blockId) {
   const data = pageBlocksData[blockId];
   const previewContainer = document.getElementById(`preview_${blockId}`);
+  if (!data || !previewContainer) return;
 
   try {
     const response = await fetch("api_preview.php", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-
       body: JSON.stringify({
         type: data.type,
         classes: data.classes || [],
@@ -424,10 +1093,18 @@ async function updateBlockPreview(blockId) {
 
 function removeBlock(blockId) {
   if (confirm("Diesen Block wirklich entfernen?")) {
-    document.getElementById(blockId).remove();
+    const wrapperEl = document.getElementById(blockId);
+    if (wrapperEl) {
+      // Auch verschachtelte Kind-Block-Daten sauber aus dem Speicher räumen
+      wrapperEl
+        .querySelectorAll(".editor-block-wrapper")
+        .forEach((childEl) => delete pageBlocksData[childEl.id]);
+      wrapperEl.remove();
+    }
     delete pageBlocksData[blockId];
 
-    if (document.getElementById("currentEditBlockId").value === blockId) {
+    const currentEditId = document.getElementById("currentEditBlockId").value;
+    if (!currentEditId || !pageBlocksData[currentEditId]) {
       closeBlockEditor();
     }
 
@@ -457,7 +1134,7 @@ function buildTree(dropzoneElement) {
     };
 
     if (el.classList.contains("is-container")) {
-      const innerDropzone = el.querySelector(".editor-dropzone");
+      const innerDropzone = el.querySelector(":scope > .editor-dropzone");
       if (innerDropzone) {
         node.children = buildTree(innerDropzone);
       }
@@ -502,36 +1179,48 @@ function renderTree(nodes, targetContainer) {
     const blockId = "block_" + Math.random().toString(36).substr(2, 9);
 
     let schema = {};
-    const sidebarBtn = document.querySelector(
+    let resolvedCompId = node.compId;
+    let sidebarBtn = document.querySelector(
       `.component-add-btn[data-component-id="${node.compId}"]`,
     );
+    if (!sidebarBtn && node.compName) {
+      sidebarBtn = Array.from(
+        document.querySelectorAll(".component-add-btn"),
+      ).find((btn) => btn.innerText.replace("+", "").trim() === node.compName);
+      if (sidebarBtn) {
+        resolvedCompId =
+          sidebarBtn.getAttribute("data-component-id") || node.compId;
+      }
+    }
     if (sidebarBtn) {
       try {
         schema = JSON.parse(sidebarBtn.getAttribute("data-schema"));
       } catch (e) {
-        schema = node.schema;
+        schema = node.schema || {};
       }
     }
 
+    const blockType = node.type || schema.type || "text";
+    const blockContent = node.content || {};
+    if (blockType === "queryLoop") {
+      blockContent.query_config = normalizeQueryConfig(
+        blockContent.query_config,
+      );
+    }
+
     pageBlocksData[blockId] = {
-      compId: node.compId,
+      compId: resolvedCompId,
       compName: node.compName,
       schema: schema || {},
-      type: node.type || "text",
-      content: node.content || {},
+      type: blockType,
+      content: blockContent,
       classes: node.classes || [],
     };
 
-    const isContainer = [
-      "flex_box",
-      "section",
-      "grid",
-      "carousel",
-      "queryLoop",
-    ].includes(node.type);
+    const isContainer = CONTAINER_TYPES.includes(blockType);
 
     const wrapper = document.createElement("div");
-    wrapper.className = `editor-block-wrapper ${isContainer ? "is-container" : "is-atom"}`;
+    wrapper.className = `editor-block-wrapper ${isContainer ? "is-container" : "is-atom"}${blockType === "queryLoop" ? " is-query-loop" : ""}`;
     wrapper.id = blockId;
 
     const dropzoneHtml = isContainer
@@ -544,7 +1233,7 @@ function renderTree(nodes, targetContainer) {
 
     wrapper.innerHTML = `
             <div class="editor-block-overlay">
-                <span>${node.compName}</span>
+                <span>${getBlockOverlayTitle(pageBlocksData[blockId])}</span>
                 <button class="admin-btn-outline admin-btn-small" onclick="openBlockEditor('${blockId}')">✎ Bearbeiten</button>
                 <button class="admin-btn-delete admin-btn-small" onclick="removeBlock('${blockId}')">✕</button>
             </div>
@@ -569,21 +1258,53 @@ function renderTree(nodes, targetContainer) {
   });
 }
 
-async function loadPageBlocks() {
+async function loadDbSchema() {
   try {
-    const response = await fetch(`api_blocks.php?page_id=${PAGE_ID}`);
+    const response = await fetch("api_schema.php");
     const result = await response.json();
-
-    if (result.success && result.data && result.data.length > 0) {
-      renderTree(result.data, canvas);
-      canvas.classList.remove("is-empty");
+    if (result.success && result.schema) {
+      globalDbSchema = deepFreeze(result.schema);
+    } else {
+      console.error(
+        "Fehler beim Laden des DB-Schemas:",
+        result.message || "Unbekannter Fehler",
+      );
     }
   } catch (e) {
-    console.error("Fehler beim Laden der Blöcke:", e);
+    console.error("Netzwerkfehler beim Laden des DB-Schemas:", e);
   }
 }
 
-loadPageBlocks();
+async function fetchPageBlocksData() {
+  try {
+    const response = await fetch(`api_blocks.php?page_id=${PAGE_ID}`);
+    return await response.json();
+  } catch (e) {
+    console.error("Fehler beim Laden der Blöcke:", e);
+    return null;
+  }
+}
+
+async function initPageBuilder() {
+  // Beide Requests parallel starten (spart Latenz), aber garantiert zuerst globalDbSchema setzen,
+  // bevor renderTree() ausgeführt wird (verhindert jegliche Race-Condition).
+  const [, blocksResult] = await Promise.all([
+    loadDbSchema(),
+    fetchPageBlocksData(),
+  ]);
+
+  if (
+    blocksResult &&
+    blocksResult.success &&
+    Array.isArray(blocksResult.data) &&
+    blocksResult.data.length > 0
+  ) {
+    renderTree(blocksResult.data, canvas);
+    canvas.classList.remove("is-empty");
+  }
+}
+
+initPageBuilder();
 
 function openPageSettingsModal() {
   document.getElementById("pageSettingsModal").classList.add("active");
@@ -631,24 +1352,21 @@ async function savePageSettings() {
 
 function toggleMagicLink(blockId, key) {
   const data = pageBlocksData[blockId];
+  if (!data || data.type === "queryLoop") return;
+
+  const typeDef = data.schema?.content?.[key];
+  const fieldType = typeof typeDef === "object" ? typeDef.type : typeDef;
+  if (!MAGIC_LINK_FIELD_TYPES.includes(fieldType)) return;
+
   const currentVal = data.content[key] || "";
 
-  if (
-    typeof currentVal === "string" &&
-    currentVal.startsWith("{{") &&
-    currentVal.endsWith("}}")
-  ) {
+  if (isMagicLinkValue(currentVal)) {
     data.content[key] = "";
   } else {
-    data.content[key] = "{{project.title}}";
+    const context = getMagicLinkContext(blockId);
+    data.content[key] = pickDefaultMagicLink(context, key, fieldType);
   }
 
-  // UI sofort neu zeichnen
   openBlockEditor(blockId);
-
-  // Live-Vorschau aktualisieren
-  clearTimeout(previewTimeout);
-  previewTimeout = setTimeout(() => {
-    updateBlockPreview(blockId);
-  }, 300);
+  scheduleBlockPreviewUpdate(blockId);
 }
