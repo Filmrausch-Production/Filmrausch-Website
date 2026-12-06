@@ -2,7 +2,8 @@
 // includes/components/project_grid.php
 // Erwartete Parameter aus dem JSON: $featured_only (Boolean/1/0), $limit (Int)
 
-global $pdo; // Stellt sicher, dass die Datenbankverbindung verfügbar ist
+/** @var \PDO $pdo */
+$pdo = $GLOBALS['pdo'] ?? null;
 require_once __DIR__ . '/../helpers.php';
 
 // Standardwerte setzen, falls nichts übergeben wurde
