@@ -8,14 +8,174 @@
 }
 
 .editor-topbar {
-  height: 60px;
-  background: rgba(0, 0, 0, 0.4);
-  border-bottom: 1px solid rgba(223, 202, 155, 0.1);
+  min-height: 60px;
+  background: rgba(0, 0, 0, 0.55);
+  border-bottom: 1px solid rgba(223, 202, 155, 0.15);
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 0 20px;
+  gap: 16px;
+  padding: 8px 20px;
   flex-shrink: 0;
+}
+
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.topbar-page-title {
+  margin: 0;
+  font-size: 1.05rem;
+  color: var(--gold);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topbar-slug {
+  color: rgba(255, 255, 255, 0.35);
+  font-size: 0.85rem;
+  margin-left: 8px;
+  font-weight: normal;
+}
+
+.topbar-center {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.live-preview-toggle-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(223, 202, 155, 0.28);
+  cursor: pointer;
+  user-select: none;
+  transition: all 0.2s ease;
+}
+
+.live-preview-toggle-pill:hover {
+  border-color: var(--gold);
+  background: rgba(223, 202, 155, 0.08);
+}
+
+body.is-live-preview-mode .live-preview-toggle-pill {
+  border-color: var(--gold);
+  background: rgba(223, 202, 155, 0.14);
+  box-shadow: 0 0 15px rgba(223, 202, 155, 0.18);
+}
+
+.live-preview-toggle-text {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--white);
+  white-space: nowrap;
+}
+
+body.is-live-preview-mode .live-preview-toggle-text {
+  color: var(--gold);
+}
+
+.live-preview-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.live-preview-select.admin-input {
+  width: 260px;
+  padding: 7px 10px;
+  font-size: 0.82rem;
+}
+
+.viewport-btn-group {
+  display: inline-flex;
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(223, 202, 155, 0.25);
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.viewport-btn {
+  background: transparent;
+  color: rgba(255, 255, 255, 0.65);
+  border: none;
+  padding: 7px 11px;
+  font-size: 0.8rem;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.viewport-btn:hover {
+  color: var(--white);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.viewport-btn.active {
+  background: var(--gold);
+  color: var(--navy);
+  font-weight: 600;
+}
+
+/* Im Live-Vorschau-Modus linke Admin-Sidebar ausblenden, damit die Website 100 % Bildschirmbreite hat */
+body.is-live-preview-mode .admin-sidebar {
+  display: none !important;
+}
+
+.live-preview-stage {
+  flex: 1;
+  background: #05080c;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
+  padding: 0;
+}
+
+.live-preview-frame-holder {
+  transition:
+    width 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+    height 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  background: var(--navy);
+  overflow: hidden;
+}
+
+.live-preview-frame-holder.is-desktop {
+  width: 100%;
+  height: 100%;
+  border: none;
+  border-radius: 0;
+}
+
+.live-preview-frame-holder.is-mobile {
+  width: 390px;
+  height: min(844px, calc(100% - 32px));
+  border: 6px solid #162230;
+  outline: 1px solid rgba(223, 202, 155, 0.35);
+  border-radius: 26px;
+  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.85);
+}
+
+.live-preview-iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+  display: block;
+  background: var(--navy);
 }
 
 .editor-main {

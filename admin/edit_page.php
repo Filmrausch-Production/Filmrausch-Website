@@ -20,16 +20,19 @@ if (!$page) {
     die("<div class='admin-container'><h1>Fehler</h1><p>Seite nicht gefunden.</p><a href='manage_pages.php' class='admin-btn'>Zurück</a></div>");
 }
 
+// Alle Seiten für den Schnellwechsler in der Live-Vorschau laden
+$all_cms_pages = $pdo->query("SELECT id, title, slug, is_visible FROM pages ORDER BY title ASC")->fetchAll(PDO::FETCH_ASSOC);
+
 $stmt = $pdo->query("SELECT * FROM components ORDER BY name ASC");
 $allComponents = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-$containers = [];
-$atoms = [];
+$containers  = [];
+$atoms       = [];
 $smartBlocks = [];
 
 foreach ($allComponents as $comp) {
     $schema = json_decode($comp['schema_json'], true);
-    $type = $schema['type'] ?? 'text';
+    $type   = $schema['type'] ?? 'text';
 
     if (in_array($type, ['section', 'flex_box', 'grid', 'carousel', 'queryLoop'])) {
         $containers[] = $comp;
@@ -49,6 +52,10 @@ function renderSidebarButtons($components)
     }
 }
 
+$page_settings = !empty($page['settings_json']) ? json_decode($page['settings_json'], true) : [];
+$use_frames    = isset($page_settings['use_frames']) ? (int)$page_settings['use_frames'] : 0;
+$start_preview = !empty($_GET['preview']) ? 1 : 0;
+
 include 'includes/admin_header.php';
 ?>
 
@@ -58,23 +65,58 @@ include 'includes/admin_header.php';
 <link href="https://cdn.quilljs.com/1.3.6/quill.snow.css" rel="stylesheet">
 <script src="https://cdn.quilljs.com/1.3.6/quill.min.js"></script>
 
-<div class="editor-wrapper">
+<div class="editor-wrapper" id="editorWrapper">
 
     <div class="editor-topbar">
-        <div style="display: flex; align-items: center; gap: 15px;">
-            <a href="manage_pages.php" class="admin-btn-outline">← Zurück</a>
-            <h2 style="margin: 0; font-size: 1.2rem; color: var(--gold);">
-                Bearbeite: <?php echo htmlspecialchars($page['title']); ?>
-                <span style="color: rgba(255,255,255,0.3); font-size: 0.9rem; margin-left: 10px;">/<?php echo htmlspecialchars($page['slug']); ?></span>
+        <div class="topbar-left">
+            <a href="manage_pages.php" class="admin-btn-outline admin-btn-small" style="padding: 8px 14px; text-decoration: none;">← Zurück</a>
+            <h2 class="topbar-page-title">
+                <span id="topbarModeLabel">Bearbeite:</span> <?php echo htmlspecialchars($page['title']); ?>
+                <span class="topbar-slug">/<?php echo htmlspecialchars($page['slug']); ?></span>
             </h2>
         </div>
-        <div>
+
+        <!-- ZENTRALER LIVE-PREVIEW TOGGLE + KONTEXT-WERKZEUGE -->
+        <div class="topbar-center">
+            <label class="live-preview-toggle-pill" title="Zwischen Editor und echter, schreibgeschützter Website-Vorschau umschalten">
+                <input type="checkbox" id="livePreviewToggle" class="admin-toggle-slider" onchange="toggleLivePreviewMode(this.checked)">
+                <span class="live-preview-toggle-text">👁️ Live-Vorschau</span>
+            </label>
+
+            <div class="live-preview-toolbar" id="livePreviewToolbar" style="display: none;">
+                <select id="livePreviewPageSelect" class="admin-input live-preview-select" onchange="switchLivePreviewTarget(this.value)" title="Zwischen Seiten der Website wechseln">
+                    <option value="__current__">✏️ Aktuelle Editor-Seite (Live-Stand)</option>
+                    <optgroup label="Statische Systemseiten">
+                        <option value="../index.php">🏠 Startseite (index.php)</option>
+                        <option value="../screening-room.php">🎬 Screening Room</option>
+                        <option value="../ueber-uns.php">👥 Über uns</option>
+                    </optgroup>
+                    <optgroup label="CMS-Seiten (Datenbank)">
+                        <?php foreach ($all_cms_pages as $cp): ?>
+                            <option value="preview.php?page_id=<?php echo (int)$cp['id']; ?>">
+                                📄 <?php echo htmlspecialchars($cp['title']); ?> (/<?php echo htmlspecialchars($cp['slug']); ?>)<?php echo !$cp['is_visible'] ? ' [Entwurf]' : ''; ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </optgroup>
+                </select>
+
+                <div class="viewport-btn-group">
+                    <button type="button" class="viewport-btn active" id="vpBtnDesktop" onclick="setPreviewViewport('desktop')" title="Desktop-Ansicht (100%)">🖥️ Desktop</button>
+                    <button type="button" class="viewport-btn" id="vpBtnMobile" onclick="setPreviewViewport('mobile')" title="Smartphone-Ansicht (390 × 844 px)">📱 Mobile</button>
+                </div>
+
+                <button type="button" class="admin-btn-outline admin-btn-small" onclick="openPreviewInNewTab()" title="Vorschau in eigenem Browser-Tab öffnen">↗ Tab</button>
+            </div>
+        </div>
+
+        <div class="topbar-right" id="editorActionButtons">
             <button class="admin-btn-outline" onclick="openPageSettingsModal()">⚙️ Seiteneinstellungen</button>
             <button class="admin-btn" id="savePageContentBtn" onclick="savePageBlocks()">Seite speichern</button>
         </div>
     </div>
 
-    <div class="editor-main">
+    <!-- MODUS 1: VISUELLER PAGE BUILDER (BEARBEITEN) -->
+    <div class="editor-main" id="editorMainWorkspace">
         <div class="editor-canvas-container">
             <div class="canvas-frame-header">
                 <?php include __DIR__ . '/../includes/components/navbar.php'; ?>
@@ -86,7 +128,7 @@ include 'includes/admin_header.php';
             </div>
         </div>
 
-        <!-- RECHTE SEITENLEISTE (Immer sichtbar) -->
+        <!-- RECHTE SEITENLEISTE -->
         <div class="editor-properties-panel" id="propertiesPanel">
 
             <!-- VIEW 1: BAUSTEINE AUSWÄHLEN -->
@@ -95,7 +137,7 @@ include 'includes/admin_header.php';
                     <h3 style="margin: 0; color: var(--gold); font-size: 1.1rem;">Bausteine</h3>
                 </div>
                 <div class="properties-body" id="componentsList">
-                    <div class="category-header">Layout & Container</div>
+                    <div class="category-header">Layout &amp; Container</div>
                     <?php renderSidebarButtons($containers); ?>
 
                     <div class="category-header">Basis-Atome</div>
@@ -105,7 +147,6 @@ include 'includes/admin_header.php';
                     <?php renderSidebarButtons($smartBlocks); ?>
 
                     <div class="category-header" style="margin-top: 40px; color: var(--gold);">Deine Presets</div>
-
                 </div>
             </div>
 
@@ -121,7 +162,6 @@ include 'includes/admin_header.php';
                     <div id="blockEditorFormArea"></div>
                 </div>
 
-                <!-- Die neue gestapelte Footer-Struktur -->
                 <div class="properties-footer" style="display: flex; flex-direction: column; gap: 10px;">
                     <button type="button" class="admin-btn" style="width: 100%;" onclick="saveBlockData()">Vorschau aktualisieren</button>
                     <button type="button" class="admin-btn-outline" style="width: 100%;" onclick="closeBlockEditor()">+ Weiteren Block</button>
@@ -129,15 +169,23 @@ include 'includes/admin_header.php';
             </div>
 
         </div>
-
     </div>
-</div>
 
-<?php
-// JSON-Einstellungen der Seite decodieren
-$page_settings = !empty($page['settings_json']) ? json_decode($page['settings_json'], true) : [];
-$use_frames = isset($page_settings['use_frames']) ? (int)$page_settings['use_frames'] : 0;
-?>
+    <!-- MODUS 2: ECHTE INTERAKTIVE LIVE-PREVIEW (SCHREIBGESCHÜTZT) -->
+    <div class="live-preview-stage" id="livePreviewStage" style="display: none;">
+        <div class="live-preview-frame-holder is-desktop" id="livePreviewFrameHolder">
+            <iframe id="livePreviewFrame" name="livePreviewFrame" class="live-preview-iframe" title="Filmrausch Live-Vorschau"></iframe>
+        </div>
+    </div>
+
+    <!-- Verstecktes Formular zum Übertragen des aktuellen (auch ungespeicherten) Block-Baums an preview.php -->
+    <form id="livePreviewPostForm" action="preview.php" method="POST" target="livePreviewFrame" style="display: none;">
+        <input type="hidden" name="page_id" value="<?php echo (int)$page_id; ?>">
+        <input type="hidden" name="use_frames" id="previewInputUseFrames" value="<?php echo $use_frames; ?>">
+        <input type="hidden" name="tree_json" id="previewInputTreeJson" value="[]">
+    </form>
+
+</div>
 
 <!-- MODAL: Seiteneinstellungen -->
 <div class="admin-modal" id="pageSettingsModal">
@@ -160,11 +208,13 @@ $use_frames = isset($page_settings['use_frames']) ? (int)$page_settings['use_fra
         </div>
     </div>
 </div>
+
 <!-- SortableJS, Media Manager und eigene Skripte einbinden -->
 <?php include 'includes/admin_media_manager.php'; ?>
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
 <script>
-    const PAGE_ID = <?php echo $page_id; ?>;
+    const PAGE_ID = <?php echo (int)$page_id; ?>;
+    const START_IN_LIVE_PREVIEW = <?php echo $start_preview; ?>;
 </script>
 <script src="../assets/js/pageBuilder.js"></script>
 

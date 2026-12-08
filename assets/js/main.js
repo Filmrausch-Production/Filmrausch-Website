@@ -44,7 +44,11 @@ window.addEventListener('load', () => {
 // === Navbar & Video Logik ===
 const scrollContainer = document.getElementById('main-scroll');
 const navbar = document.getElementById('navbar');
-const frame1 = document.getElementById('frame-1');
+const frame1 = document.getElementById('frame-1') || (
+    document.body.classList.contains('page-home')
+        ? document.querySelector('#main-scroll > .cms-page-content > section:first-child')
+        : null
+);
 const video = document.getElementById('hero-video');
 
 // Nur ausführen, wenn wir uns auf einer Seite mit dem main-scroll und frame-1 befinden

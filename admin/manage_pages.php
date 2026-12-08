@@ -145,6 +145,7 @@ include 'includes/admin_header.php';
                                     <?php endif; ?>
                                 </td>
                                 <td class="actions td-right">
+                                    <a href="edit_page.php?id=<?php echo (int)$p['id']; ?>&preview=1" class="admin-btn-outline admin-btn-small" style="text-decoration: none; display: inline-block;" onclick="event.stopPropagation();" title="Seite direkt in der interaktiven Live-Vorschau testen">👁️ Vorschau</a>
                                     <button class="admin-btn-outline admin-btn-small" onclick="event.stopPropagation(); openPageModal(<?php echo $p['id']; ?>)">Grundeinstellungen</button>
                                     <button class="admin-btn-delete" onclick="event.stopPropagation(); deletePage(<?php echo $p['id']; ?>)">Löschen</button>
                                 </td>

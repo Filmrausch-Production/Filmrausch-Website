@@ -1,18 +1,21 @@
+<?php
+$footer_base = (strpos(str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? ''), '/admin/') !== false) ? '../' : '';
+?>
 <footer class="site-footer">
     <div class="footer-content">
         <div class="footer-section">
             <div class="footer-brand">
                 <h4>Filmrausch Production</h4>
             </div>
-            <p>Shiva & Kaya</p>
+            <p>Shiva &amp; Kaya</p>
             <p>Rostock, Mecklenburg-Vorpommern</p>
             <p><a href="mailto:anfrage@filmrausch-production.com">anfrage@filmrausch-production.com</a></p>
         </div>
         <div class="footer-section">
             <h4>Rechtliches</h4>
-            <a href="impressum.php">Impressum</a>
-            <a href="datenschutz.php">Datenschutz</a>
-            <a href="agb.php">AGB</a>
+            <a href="<?php echo $footer_base; ?>impressum.php">Impressum</a>
+            <a href="<?php echo $footer_base; ?>datenschutz.php">Datenschutz</a>
+            <a href="<?php echo $footer_base; ?>agb.php">AGB</a>
         </div>
         <div class="footer-section">
             <h4>Social Media</h4>

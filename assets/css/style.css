@@ -1437,6 +1437,22 @@ video {
   display: none !important;
 }
 
+/* CMS-Seiten: Abstand unter fixer Navbar auf normalen Unterseiten & Snap-Verhalten bei use_frames */
+.cms-page-content {
+  width: 100%;
+}
+
+.page-sub .cms-page-content {
+  padding-top: 70px;
+  min-height: 80vh;
+}
+
+.page-home .cms-page-content > section.is-fullscreen {
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  position: relative;
+}
+
 .hero-logo {
   opacity: 0;
   transform: scale(0.95);

@@ -1690,6 +1690,15 @@ async function initPageBuilder() {
     renderTree(blocksResult.data, canvas);
     canvas.classList.remove("is-empty");
   }
+
+  // Falls die Seite direkt über den Vorschau-Button aus manage_pages.php geöffnet wurde (?preview=1)
+  if (typeof START_IN_LIVE_PREVIEW !== "undefined" && START_IN_LIVE_PREVIEW === 1) {
+    const toggleEl = document.getElementById("livePreviewToggle");
+    if (toggleEl) {
+      toggleEl.checked = true;
+      toggleLivePreviewMode(true);
+    }
+  }
 }
 
 initPageBuilder();
@@ -1757,4 +1766,97 @@ function toggleMagicLink(blockId, key) {
 
   openBlockEditor(blockId);
   scheduleBlockPreviewUpdate(blockId);
+}
+
+// ==========================================
+// ECHTE INTERAKTIVE LIVE-PREVIEW IM BACKEND
+// ==========================================
+
+function submitCurrentEditorToPreviewFrame(targetName = "livePreviewFrame") {
+  const form = document.getElementById("livePreviewPostForm");
+  const treeInput = document.getElementById("previewInputTreeJson");
+  const framesInput = document.getElementById("previewInputUseFrames");
+  const useFramesCheckbox = document.getElementById("settingUseFrames");
+  if (!form || !treeInput || !framesInput) return;
+
+  const currentTree = buildTree(canvas);
+  treeInput.value = JSON.stringify(currentTree);
+  framesInput.value = useFramesCheckbox && useFramesCheckbox.checked ? "1" : "0";
+
+  form.target = targetName;
+  form.submit();
+  form.target = "livePreviewFrame";
+}
+
+function toggleLivePreviewMode(isActive) {
+  const editorMain = document.getElementById("editorMainWorkspace");
+  const previewStage = document.getElementById("livePreviewStage");
+  const previewToolbar = document.getElementById("livePreviewToolbar");
+  const actionBtns = document.getElementById("editorActionButtons");
+  const modeLabel = document.getElementById("topbarModeLabel");
+  const pageSelect = document.getElementById("livePreviewPageSelect");
+  const iframe = document.getElementById("livePreviewFrame");
+
+  if (isActive) {
+    document.body.classList.add("is-live-preview-mode");
+    if (editorMain) editorMain.style.display = "none";
+    if (previewStage) previewStage.style.display = "flex";
+    if (previewToolbar) previewToolbar.style.display = "flex";
+    if (actionBtns) actionBtns.style.display = "none";
+    if (modeLabel) modeLabel.innerText = "Live-Vorschau:";
+    if (pageSelect) pageSelect.value = "__current__";
+
+    submitCurrentEditorToPreviewFrame("livePreviewFrame");
+  } else {
+    document.body.classList.remove("is-live-preview-mode");
+    if (previewStage) previewStage.style.display = "none";
+    if (previewToolbar) previewToolbar.style.display = "none";
+    if (editorMain) editorMain.style.display = "flex";
+    if (actionBtns) actionBtns.style.display = "flex";
+    if (modeLabel) modeLabel.innerText = "Bearbeite:";
+
+    // Laufende Videos/Timer im Vorschau-Iframe sauber stoppen
+    if (iframe) iframe.src = "about:blank";
+  }
+}
+
+function switchLivePreviewTarget(targetValue) {
+  const iframe = document.getElementById("livePreviewFrame");
+  if (!iframe) return;
+
+  if (targetValue === "__current__") {
+    submitCurrentEditorToPreviewFrame("livePreviewFrame");
+  } else if (targetValue) {
+    iframe.src = targetValue;
+  }
+}
+
+function setPreviewViewport(mode) {
+  const holder = document.getElementById("livePreviewFrameHolder");
+  const btnDesktop = document.getElementById("vpBtnDesktop");
+  const btnMobile = document.getElementById("vpBtnMobile");
+  if (!holder) return;
+
+  if (mode === "mobile") {
+    holder.classList.remove("is-desktop");
+    holder.classList.add("is-mobile");
+    if (btnMobile) btnMobile.classList.add("active");
+    if (btnDesktop) btnDesktop.classList.remove("active");
+  } else {
+    holder.classList.remove("is-mobile");
+    holder.classList.add("is-desktop");
+    if (btnDesktop) btnDesktop.classList.add("active");
+    if (btnMobile) btnMobile.classList.remove("active");
+  }
+}
+
+function openPreviewInNewTab() {
+  const pageSelect = document.getElementById("livePreviewPageSelect");
+  const selectedVal = pageSelect ? pageSelect.value : "__current__";
+
+  if (selectedVal === "__current__") {
+    submitCurrentEditorToPreviewFrame("_blank");
+  } else if (selectedVal) {
+    window.open(selectedVal, "_blank");
+  }
 }
