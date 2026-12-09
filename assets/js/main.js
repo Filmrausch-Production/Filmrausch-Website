@@ -46,7 +46,7 @@ const scrollContainer = document.getElementById('main-scroll');
 const navbar = document.getElementById('navbar');
 const frame1 = document.getElementById('frame-1') || (
     document.body.classList.contains('page-home')
-        ? document.querySelector('#main-scroll > .cms-page-content > section:first-child')
+        ? document.querySelector('#main-scroll > .cms-page-content > section:first-of-type')
         : null
 );
 const video = document.getElementById('hero-video');
