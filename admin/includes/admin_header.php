@@ -13,7 +13,8 @@
 
 <body class="admin-body">
     <?php
-    $current_page = basename($_SERVER['PHP_SELF']);
+    $current_page   = basename($_SERVER['PHP_SELF']);
+    $logoutCsrfUrl  = 'logout.php' . (isset($admin_csrf_token) && $admin_csrf_token !== '' ? '?csrf=' . rawurlencode($admin_csrf_token) : '');
     ?>
     <aside class="admin-sidebar">
         <a href="dashboard.php" class="admin-sidebar-brand">
@@ -30,7 +31,8 @@
 
         <div class="sidebar-footer">
             <a href="../index.php" target="_blank" rel="noopener noreferrer">↗ Live-Website öffnen</a>
-            <a href="logout.php" class="logout-btn">Abmelden</a>
+            <a href="manage_users.php" class="<?php echo ($current_page === 'manage_users.php') ? 'active' : ''; ?>">Benutzerkonten</a>
+            <a href="<?php echo htmlspecialchars($logoutCsrfUrl, ENT_QUOTES, 'UTF-8'); ?>" class="logout-btn">Abmelden</a>
         </div>
     </aside>
 
