@@ -243,28 +243,18 @@ include __DIR__ . '/includes/admin_header.php';
             Passwörter werden mit Bcrypt (Cost 12) kryptographisch gehasht. Beim Ändern eines Passworts werden andere aktive Sitzungen dieses Kontos sofort beendet.
         </p>
 
-        <form id="userForm" onsubmit="event.preventDefault(); saveUserAccount();" autocomplete="off">
+        <!-- Formular 1: Ausschließlich Zugangsdaten des neuen/bearbeiteten Kontos (Benutzername direkt vor den Passwortfeldern für HeyLogin) -->
+        <form id="userForm" onsubmit="event.preventDefault(); saveUserAccount();" autocomplete="on">
             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($admin_csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
             <input type="hidden" name="user_id" id="ufUserId" value="">
 
-            <div class="admin-form-row">
-                <div class="admin-form-col">
-                    <label class="admin-label" for="ufUsername">Benutzername *</label>
-                    <input type="text" name="username" id="ufUsername" class="admin-input" placeholder="z. B. shiva" minlength="3" maxlength="50" required>
-                    <small class="form-help-text">3–50 Zeichen: Buchstaben, Zahlen, Punkt, Bindestrich, Unterstrich.</small>
-                </div>
-                <div class="admin-form-col">
-                    <label class="admin-label" for="ufDisplayName">Anzeigename (optional)</label>
-                    <input type="text" name="display_name" id="ufDisplayName" class="admin-input" placeholder="z. B. Shiva" maxlength="100">
-                </div>
-            </div>
-
             <div class="admin-form-group">
-                <label class="admin-label" for="ufEmail">E-Mail-Adresse (optional)</label>
-                <input type="email" name="email" id="ufEmail" class="admin-input" placeholder="name@filmrausch-production.com" maxlength="150">
+                <label class="admin-label" for="ufUsername">Benutzername *</label>
+                <input type="text" name="username" id="ufUsername" class="admin-input" autocomplete="username" placeholder="z. B. shiva" minlength="3" maxlength="50" required>
+                <small class="form-help-text">3–50 Zeichen: Buchstaben, Zahlen, Punkt, Bindestrich, Unterstrich.</small>
             </div>
 
-            <div class="admin-form-row" style="margin-top: 20px;">
+            <div class="admin-form-row" style="margin-top: 16px;">
                 <div class="admin-form-col">
                     <label class="admin-label" for="ufNewPassword" id="ufNewPasswordLabel">Neues Passwort</label>
                     <input type="password" name="new_password" id="ufNewPassword" class="admin-input" autocomplete="new-password" oninput="updatePasswordStrengthHint(this.value)" placeholder="Mind. 12 Zeichen">
@@ -277,6 +267,22 @@ include __DIR__ . '/includes/admin_header.php';
             <small id="ufPasswordHint" class="form-help-text" style="margin-top: -8px; margin-bottom: 18px;">
                 Mindestens 12 Zeichen mit Groß-/Kleinbuchstaben + Zahl/Sonderzeichen (oder eine Passphrase ab 16 Zeichen).
             </small>
+
+            <div class="admin-form-row" style="margin-top: 18px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,0.08);">
+                <div class="admin-form-col">
+                    <label class="admin-label" for="ufDisplayName">Anzeigename (optional)</label>
+                    <input type="text" name="display_name" id="ufDisplayName" class="admin-input" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="z. B. Shiva" maxlength="100">
+                </div>
+                <div class="admin-form-col">
+                    <label class="admin-label" for="ufEmail">E-Mail-Adresse (optional)</label>
+                    <input type="email" name="email" id="ufEmail" class="admin-input" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="name@filmrausch-production.com" maxlength="150">
+                </div>
+            </div>
+        </form>
+
+        <!-- Formular 2: Getrennte Sicherheitsbestätigung mit eigenem Admin-Passwort, damit Passwortmanager die neuen Zugangsdaten oben sauber trennen -->
+        <form id="userAuthConfirmForm" onsubmit="event.preventDefault(); saveUserAccount();" autocomplete="on">
+            <input type="text" name="admin_confirm_username" value="<?php echo htmlspecialchars((string)($_SESSION['admin_user'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" autocomplete="username" tabindex="-1" aria-hidden="true" style="position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none;">
 
             <div class="admin-toggle-group" style="margin-top: 16px;">
                 <label class="admin-label" for="ufCurrentPassword" style="color: var(--gold);">🔒 Sicherheitsbestätigung: Dein aktuelles Passwort *</label>
@@ -372,8 +378,10 @@ function updatePasswordStrengthHint(pw) {
 
 async function openUserModal(id) {
     const form = document.getElementById('userForm');
+    const confirmForm = document.getElementById('userAuthConfirmForm');
     if (!form) return;
     form.reset();
+    if (confirmForm) confirmForm.reset();
     showUserError('userFormError', '');
     updatePasswordStrengthHint('');
 
@@ -428,8 +436,13 @@ function closeUserModal() {
 
 async function saveUserAccount() {
     const form = document.getElementById('userForm');
+    const confirmForm = document.getElementById('userAuthConfirmForm');
     const saveBtn = document.getElementById('ufSaveBtn');
-    if (!form || !saveBtn) return;
+    if (!form || !confirmForm || !saveBtn) return;
+
+    if (!form.reportValidity() || !confirmForm.reportValidity()) {
+        return;
+    }
 
     showUserError('userFormError', '');
     const oldText = saveBtn.innerText;
@@ -437,6 +450,7 @@ async function saveUserAccount() {
     saveBtn.disabled = true;
 
     const formData = new FormData(form);
+    formData.append('current_password', document.getElementById('ufCurrentPassword')?.value || '');
     formData.append('action', 'save_user');
 
     try {
