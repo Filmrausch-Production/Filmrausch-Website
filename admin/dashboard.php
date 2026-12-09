@@ -1,7 +1,10 @@
 <?php
 // admin/dashboard.php
-require_once 'auth.php';
-require_once '../includes/db.php';
+require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/../includes/db.php';
+
+/** @var PDO|null $pdo */
+$pdo = $pdo ?? null;
 
 $pagesTotal     = 0;
 $pagesOnline    = 0;

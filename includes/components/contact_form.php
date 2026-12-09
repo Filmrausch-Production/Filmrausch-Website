@@ -1,10 +1,14 @@
 <?php
 // components/contact_form.php
+$formTitle    = isset($title) ? (string)$title : '';
+$formSubTitle = isset($subTitle) ? (string)$subTitle : '';
 ?>
 <div class="contact-form-container" style="max-width: 800px; margin: 0 auto;">
-    <h2><?php echo $title ? htmlspecialchars($title) : ''; ?></h2>
-    <?php if (!empty($subTitle)): ?>
-        <p><?php echo htmlspecialchars($subTitle); ?></p>
+    <?php if ($formTitle !== ''): ?>
+        <h2><?php echo htmlspecialchars($formTitle, ENT_QUOTES, 'UTF-8'); ?></h2>
+    <?php endif; ?>
+    <?php if ($formSubTitle !== ''): ?>
+        <p><?php echo htmlspecialchars($formSubTitle, ENT_QUOTES, 'UTF-8'); ?></p>
     <?php endif; ?>
 
     <iframe name="hidden_iframe" id="hidden_iframe" style="display:none;"></iframe>
@@ -49,7 +53,12 @@
 
         <div class="button-group" id="formButtons">
             <button type="submit" class="btn">Anfrage senden</button>
-            <a href="https://calendar.app.google/9WKEB1dGEfzeYQnq8" target="_blank" class="btn btn-outline">Direkt Termin buchen</a>
+            <a href="https://calendar.app.google/9WKEB1dGEfzeYQnq8" target="_blank" rel="noopener noreferrer" class="btn btn-outline">Direkt Termin buchen</a>
         </div>
     </form>
+
+    <div id="successMessage" style="display: none; padding: 25px; text-align: center; border: 1px solid rgba(46, 204, 113, 0.45); background: rgba(46, 204, 113, 0.08); border-radius: 6px; color: var(--white); margin-top: 20px;">
+        <strong style="color: var(--gold); display: block; margin-bottom: 6px;">Vielen Dank für deine Anfrage!</strong>
+        Wir melden uns schnellstmöglich persönlich bei dir zurück.
+    </div>
 </div>

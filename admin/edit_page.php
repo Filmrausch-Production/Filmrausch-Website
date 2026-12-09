@@ -1,9 +1,11 @@
 <?php
 // admin/edit_page.php
-require_once 'auth.php';
-require_once '../includes/db.php';
+require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/../includes/db.php';
 
-if (!isset($pdo)) {
+/** @var PDO|null $pdo */
+$pdo = $pdo ?? null;
+if (!($pdo instanceof PDO)) {
     die("<div class='admin-container'><h1>Fehler</h1><p>Datenbankverbindung nicht verfügbar.</p><a href='manage_pages.php' class='admin-btn'>Zurück</a></div>");
 }
 

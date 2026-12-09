@@ -1,10 +1,12 @@
 <?php
 // admin/preview.php – Authentifizierte Echtzeit-Frontend-Vorschau (schreibgeschützt, 100 % Live-Verhalten)
-require_once 'auth.php';
-require_once '../includes/db.php';
-require_once '../includes/renderer.php';
+require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/renderer.php';
 
-if (!isset($pdo)) {
+/** @var PDO|null $pdo */
+$pdo = $pdo ?? null;
+if (!($pdo instanceof PDO)) {
     die('Datenbankverbindung nicht verfügbar.');
 }
 

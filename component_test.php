@@ -1,6 +1,6 @@
 <?php
-include('includes/db.php');
-include('includes/header.php');
+require_once __DIR__ . '/includes/db.php';
+include __DIR__ . '/includes/header.php';
 ?>
 
 <style>
@@ -55,7 +55,7 @@ include('includes/header.php');
             <?php
             $title = "Cinematic Storytelling";
             $text = "Wir glauben daran, dass gute Filme nicht durch riesige Budgets, sondern durch starke Visionen entstehen. Von der ersten Idee bis zum Color Grading.";
-            include 'includes/components/statement_block.php';
+            include __DIR__ . '/includes/components/statement.php';
             ?>
         </div>
 
@@ -104,7 +104,7 @@ include('includes/header.php');
                 "https://images.unsplash.com/photo-1601506521937-0121a7fc2a6b?auto=format&fit=crop&q=80&w=600",
                 "https://images.unsplash.com/photo-1574717024653-61fd2cf4d44d?auto=format&fit=crop&q=80&w=600"
             ];
-            include 'includes/components/media_gallery.php';
+            include __DIR__ . '/includes/components/gallery.php';
             ?>
         </div>
 
@@ -141,7 +141,7 @@ include('includes/header.php');
             $btn_text = "Lass uns sprechen";
             $btn_link = "#frame-5";
             $is_outline = false; // Setze auf true für die Outline-Version
-            include 'includes/components/cta_button.php';
+            include __DIR__ . '/includes/components/cta.php';
             ?>
         </div>
 

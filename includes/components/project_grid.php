@@ -1,44 +1,52 @@
 <?php
 // includes/components/project_grid.php
-// Erwartete Parameter aus dem JSON: $featured_only (Boolean/1/0), $limit (Int)
+// Erwartete Parameter: $featured_only (Boolean/1/0, optional), $limit (Int, optional)
 
-/** @var \PDO $pdo */
-$pdo = $GLOBALS['pdo'] ?? null;
 require_once __DIR__ . '/../helpers.php';
+
+/** @var PDO|null $pdo */
+$pdoConn = (isset($pdo) && $pdo instanceof PDO)
+    ? $pdo
+    : (($GLOBALS['pdo'] ?? null) instanceof PDO ? $GLOBALS['pdo'] : null);
+
+if ($pdoConn === null) {
+    echo '<p style="color: rgba(255,255,255,0.5); font-style: italic;">Datenbankverbindung nicht verfügbar.</p>';
+    return;
+}
 
 // Standardwerte setzen, falls nichts übergeben wurde
 $is_featured = !empty($featured_only) ? 1 : 0;
-$max_items = (!empty($limit) && (int)$limit > 0) ? (int)$limit : 100;
+$max_items   = (!empty($limit) && (int)$limit > 0) ? (int)$limit : 100;
 
-// Dynamische SQL-Abfrage aufbauen (nur sichtbare Projekte)
-$query = "
-    SELECT p.*, i.filename as cover_filename 
-    FROM projects p 
-    LEFT JOIN project_images i ON p.id = i.project_id AND i.is_cover = 1 
-    WHERE p.is_visible = 1
-";
-
+$query = "SELECT * FROM projects WHERE is_visible = 1";
 if ($is_featured) {
-    $query .= " AND p.is_featured = 1";
+    $query .= " AND is_featured = 1";
 }
-$query .= " ORDER BY p.id DESC LIMIT :limit";
+$query .= " ORDER BY id DESC LIMIT :limit";
 
-$stmt = $pdo->prepare($query);
+$stmt = $pdoConn->prepare($query);
 $stmt->bindValue(':limit', $max_items, PDO::PARAM_INT);
 $stmt->execute();
 $grid_projects = $stmt->fetchAll(PDO::FETCH_ASSOC);
 ?>
 
-<div class="comp-project-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; padding: 40px 0;">
+<div class="comp-project-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 24px; padding: 40px 0;">
     <?php if (count($grid_projects) > 0): ?>
         <?php foreach ($grid_projects as $gp):
-            $project_title = $gp['title'];
-            $project_desc  = truncate_text($gp['description'] ?? '', 100, '...');
-            $image_url     = $gp['cover_filename'] ? 'uploads/projects/' . $gp['cover_filename'] : 'assets/img/placeholder.jpg';
-            $project_link  = 'project_detail.php?slug=' . $gp['slug'];
-            include 'project_card.php';
-        ?>
-        <?php endforeach; ?>
+            $project_title   = (string)($gp['title'] ?? '');
+            $project_desc    = truncate_text($gp['description'] ?? '', 100, '...');
+            $poster_image_id = $gp['poster_image_id'] ?? null;
+            $cover_image_id  = $gp['cover_image_id'] ?? null;
+            $image_url       = $poster_image_id ?: $cover_image_id;
+            $release_year    = $gp['release_year'] ?? null;
+            $duration        = $gp['duration'] ?? null;
+            $category        = $gp['category'] ?? null;
+            $gallery_json    = $gp['gallery_json'] ?? null;
+            $project_link    = !empty($gp['slug'])
+                ? '/screening-room.php?project=' . rawurlencode((string)$gp['slug'])
+                : '#';
+            include __DIR__ . '/project_card.php';
+        endforeach; ?>
     <?php else: ?>
         <p style="color: rgba(255,255,255,0.5); font-style: italic;">Aktuell sind hier noch keine Projekte verfügbar.</p>
     <?php endif; ?>

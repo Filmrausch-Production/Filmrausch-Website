@@ -1,8 +1,8 @@
 <?php
 // admin/media_test.php
-require_once '../includes/db.php';
-require_once 'auth.php';
-include 'includes/admin_header.php';
+require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/auth.php';
+include __DIR__ . '/includes/admin_header.php';
 ?>
 
 <div class="admin-container">

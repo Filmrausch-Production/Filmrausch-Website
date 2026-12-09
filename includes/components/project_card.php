@@ -7,13 +7,18 @@ if (!isset($project_title)) {
 
 require_once __DIR__ . '/../helpers.php';
 
+/** @var PDO|null $pdo */
+$pdoConn = (isset($pdo) && $pdo instanceof PDO)
+    ? $pdo
+    : (($GLOBALS['pdo'] ?? null) instanceof PDO ? $GLOBALS['pdo'] : null);
+
 // 1. Bildquelle auflösen: Primär Poster (Hochformat), Fallback auf Cover (16:9) oder direkte URL
 $img_src        = '';
 $primaryMediaId = !empty($poster_image_id) ? $poster_image_id : ($cover_image_id ?? ($image_url ?? null));
 
 if (!empty($primaryMediaId)) {
     if (is_numeric($primaryMediaId)) {
-        $media   = get_media($pdo ?? null, $primaryMediaId);
+        $media   = get_media($pdoConn, $primaryMediaId);
         $img_src = $media ? '/uploads/media/' . $media['filename'] : '';
     } else {
         $img_src = (string)$primaryMediaId;
@@ -22,7 +27,7 @@ if (!empty($primaryMediaId)) {
 
 // Falls Poster gewählt war, aber die Mediendatei nicht mehr existiert -> zusätzlich Cover prüfen
 if ($img_src === '' && !empty($poster_image_id) && !empty($cover_image_id) && is_numeric($cover_image_id)) {
-    $fallbackMedia = get_media($pdo ?? null, $cover_image_id);
+    $fallbackMedia = get_media($pdoConn, $cover_image_id);
     if ($fallbackMedia) {
         $img_src = '/uploads/media/' . $fallbackMedia['filename'];
     }
@@ -44,17 +49,19 @@ if (!empty($category) && trim((string)$category) !== '') {
 
 $metaLine = implode(' • ', $metaParts);
 
-// Fallback für statische Aufrufe (z. B. Sandbox), die nur ein kurzes $project_meta übergeben
+// Fallback für statische Aufrufe (z. B. Sandbox), die nur ein kurzes $project_meta oder kurzes $project_desc übergeben
 if ($metaLine === '' && !empty($project_meta)) {
     $metaLine = trim((string)$project_meta);
+} elseif ($metaLine === '' && !empty($project_desc) && strlen((string)$project_desc) <= 45) {
+    $metaLine = trim((string)$project_desc);
 }
 
 // 3. Szenenbilder-Galerie für die Desktop-Hover-Diashow auflösen
 $galleryUrls = [];
-if (!empty($gallery_json) && isset($pdo) && $pdo instanceof PDO) {
+if (!empty($gallery_json) && $pdoConn !== null) {
     $rawIds = is_array($gallery_json) ? $gallery_json : json_decode((string)$gallery_json, true);
     if (is_array($rawIds) && !empty($rawIds)) {
-        $galleryItems = get_media_multiple($pdo, $rawIds);
+        $galleryItems = get_media_multiple($pdoConn, $rawIds);
         foreach ($galleryItems as $gItem) {
             if (!empty($gItem['filename'])) {
                 $galleryUrls[] = '/uploads/media/' . $gItem['filename'];

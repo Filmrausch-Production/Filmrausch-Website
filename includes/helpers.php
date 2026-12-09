@@ -3,9 +3,9 @@
 
 require_once __DIR__ . '/db.php';
 
-function get_media($pdo, $media_id)
+function get_media(?PDO $pdo, $media_id): ?array
 {
-    if ($pdo === null || $media_id === null || $media_id === '' || !is_numeric($media_id)) {
+    if (!($pdo instanceof PDO) || $media_id === null || $media_id === '' || !is_numeric($media_id)) {
         return null;
     }
 
@@ -24,9 +24,9 @@ function get_media($pdo, $media_id)
 /**
  * Holt die Medien-Daten für ein Array von IDs (z.B. für Galerien)
  */
-function get_media_multiple($pdo, $media_ids)
+function get_media_multiple(?PDO $pdo, $media_ids): array
 {
-    if ($pdo === null || empty($media_ids) || !is_array($media_ids)) {
+    if (!($pdo instanceof PDO) || empty($media_ids) || !is_array($media_ids)) {
         return [];
     }
 
@@ -99,15 +99,4 @@ function truncate_text(?string $text, int $width = 80, string $trimMarker = '...
     }
 
     return substr($str, 0, $sliceLen) . $trimMarker;
-}
-
-if (!extension_loaded('mbstring') && !function_exists('mb_strimwidth')) {
-    function mb_strimwidth(string $string, int $start, int $width, string $trim_marker = '', ?string $encoding = null): string
-    {
-        $sub = $string;
-        if ($start > 0 && preg_match('/^.{' . $start . '}(.*)$/us', $string, $m)) {
-            $sub = $m[1];
-        }
-        return truncate_text($sub, $width, $trim_marker);
-    }
 }

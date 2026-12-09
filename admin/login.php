@@ -1,7 +1,12 @@
 <?php
 // admin/login.php
-session_start();
-require_once '../includes/db.php';
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+require_once __DIR__ . '/../includes/db.php';
+
+/** @var PDO|null $pdo */
+$pdo = $pdo ?? null;
 
 // Wenn man schon eingeloggt ist, direkt zum Dashboard leiten
 if (isset($_SESSION['admin_logged_in']) && $_SESSION['admin_logged_in'] === true) {
@@ -12,22 +17,26 @@ if (isset($_SESSION['admin_logged_in']) && $_SESSION['admin_logged_in'] === true
 $error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $username = trim($_POST['username']);
-    $password = $_POST['password'];
+    $username = trim((string)($_POST['username'] ?? ''));
+    $password = (string)($_POST['password'] ?? '');
 
-    $stmt = $pdo->prepare("SELECT * FROM users WHERE username = ?");
-    $stmt->execute([$username]);
-    $user = $stmt->fetch();
-
-    if ($user && password_verify($password, $user['password'])) {
-        // Login erfolgreich!
-        $_SESSION['admin_logged_in'] = true;
-        $_SESSION['admin_user'] = $user['username'];
-
-        header("Location: dashboard.php");
-        exit;
+    if (!isset($pdo) || !($pdo instanceof PDO)) {
+        $error = 'Datenbankverbindung nicht verfügbar.';
     } else {
-        $error = 'Falscher Benutzername oder Passwort.';
+        $stmt = $pdo->prepare("SELECT * FROM users WHERE username = ?");
+        $stmt->execute([$username]);
+        $user = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if ($user && password_verify($password, (string)$user['password'])) {
+            // Login erfolgreich!
+            $_SESSION['admin_logged_in'] = true;
+            $_SESSION['admin_user']      = $user['username'];
+
+            header("Location: dashboard.php");
+            exit;
+        } else {
+            $error = 'Falscher Benutzername oder Passwort.';
+        }
     }
 }
 ?>
@@ -108,7 +117,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <body>
     <div class="login-box">
         <h2>Admin Login</h2>
-        <?php if ($error): ?><div class="error"><?php echo $error; ?></div><?php endif; ?>
+        <?php if ($error !== ''): ?><div class="error"><?php echo htmlspecialchars($error, ENT_QUOTES, 'UTF-8'); ?></div><?php endif; ?>
         <form method="POST">
             <input type="text" name="username" placeholder="Benutzername" required>
             <input type="password" name="password" placeholder="Passwort" required>

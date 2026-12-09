@@ -279,6 +279,8 @@ function renderPageTree(array $tree, array $pageContext = []): string
 function renderBlock(array $node, array $current_context = [], array $page_context = [], array $render_options = []): string
 {
     global $pdo;
+    /** @var PDO|null $pdo */
+    $pdoConn = (isset($pdo) && $pdo instanceof PDO) ? $pdo : null;
 
     // 1. Basis-Daten extrahieren
     $type         = $node['type'] ?? 'unknown';
@@ -401,8 +403,8 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
 
             $html .= '<div class="' . $loopClasses . '"' . ($loopTable !== '' ? ' data-query-table="' . $loopTable . '"' : '') . '>';
 
-            if (!empty($children) && isset($pdo) && $pdo instanceof PDO) {
-                $rows               = executeQueryLoop($pdo, $queryConfig);
+            if (!empty($children) && $pdoConn !== null) {
+                $rows               = executeQueryLoop($pdoConn, $queryConfig);
                 $layoutWrapperTypes = ['flex_box', 'grid', 'section'];
 
                 // Spezialfall 1: Karussell im Query Loop -> wiederholt sowohl Slide-Vorlage als auch Begleit-Datenfeld synchron!
@@ -569,7 +571,7 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
 
         case 'image':
             $media_id = $content['media_id'] ?? null;
-            $image    = get_media($pdo, $media_id);
+            $image    = get_media($pdoConn, $media_id);
             if ($image) {
                 $src   = htmlspecialchars('/uploads/media/' . $image['filename'], ENT_QUOTES, 'UTF-8');
                 $alt   = htmlspecialchars((string)($image['alt_text'] ?? ''), ENT_QUOTES, 'UTF-8');
@@ -615,8 +617,8 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
             if ($projectId !== null && $projectId !== '' && is_numeric($projectId) && (int)$projectId > 0) {
                 if (!empty($current_context['id']) && (int)$current_context['id'] === (int)$projectId && isset($current_context['title'])) {
                     $projectRow = $current_context;
-                } elseif (isset($pdo) && $pdo instanceof PDO) {
-                    $stmt = $pdo->prepare('SELECT * FROM `projects` WHERE `id` = ? LIMIT 1');
+                } elseif ($pdoConn !== null) {
+                    $stmt = $pdoConn->prepare('SELECT * FROM `projects` WHERE `id` = ? LIMIT 1');
                     $stmt->execute([(int)$projectId]);
                     $projectRow = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
                 }
@@ -657,8 +659,8 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
             } elseif ($projectId !== null && $projectId !== '' && is_numeric($projectId) && (int)$projectId > 0) {
                 if (!empty($current_context['id']) && (int)$current_context['id'] === (int)$projectId && array_key_exists('credits', $current_context)) {
                     $creditsData = $current_context['credits'];
-                } elseif (isset($pdo) && $pdo instanceof PDO) {
-                    $stmt = $pdo->prepare('SELECT `credits` FROM `projects` WHERE `id` = ? LIMIT 1');
+                } elseif ($pdoConn !== null) {
+                    $stmt = $pdoConn->prepare('SELECT `credits` FROM `projects` WHERE `id` = ? LIMIT 1');
                     $stmt->execute([(int)$projectId]);
                     $row = $stmt->fetch(PDO::FETCH_ASSOC);
                     $creditsData = $row['credits'] ?? null;

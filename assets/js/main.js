@@ -52,7 +52,7 @@ const frame1 = document.getElementById('frame-1') || (
 const video = document.getElementById('hero-video');
 
 // Nur ausführen, wenn wir uns auf einer Seite mit dem main-scroll und frame-1 befinden
-if (scrollContainer && frame1) {
+if (scrollContainer && frame1 && navbar) {
     scrollContainer.addEventListener('scroll', () => {
         if (scrollContainer.scrollTop > (frame1.offsetHeight * 0.5)) {
             navbar.classList.add('visible');
@@ -174,7 +174,8 @@ cards.forEach((card, index) => {
             resetInterval();
         } else {
             if (window.innerWidth <= 768) {
-                document.getElementById('info-col').classList.add('mobile-visible');
+                const infoCol = document.getElementById('info-col');
+                if (infoCol) infoCol.classList.add('mobile-visible');
                 clearInterval(carouselInterval);
             } else {
                 const projectName = card.querySelector('.project-title').innerText.split('\n')[0].trim();
@@ -252,7 +253,8 @@ function resetInterval() {
 }
         
 function closeMobileInfo() {
-    document.getElementById('info-col').classList.remove('mobile-visible');
+    const infoCol = document.getElementById('info-col');
+    if (infoCol) infoCol.classList.remove('mobile-visible');
     startInterval();
 }
 
@@ -573,12 +575,12 @@ apertureLinks.forEach(link => {
         e.preventDefault(); 
         closeMenu(); 
         const target = link.getAttribute('href');
-        apertureOverlay.classList.add('close-iris');
+        if (apertureOverlay) apertureOverlay.classList.add('close-iris');
         setTimeout(() => {
             if (target === '#') {
                 alert('Animation: Blende schließt. Hier lädt die Unterseite.');
-                apertureOverlay.classList.remove('close-iris'); 
-            } else {
+                if (apertureOverlay) apertureOverlay.classList.remove('close-iris'); 
+            } else if (target) {
                 window.location.href = target;
             }
         }, 700);

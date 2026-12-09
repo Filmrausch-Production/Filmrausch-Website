@@ -1,11 +1,13 @@
 <?php
 // admin/manage_projects.php
 
-require_once '../includes/db.php';
-require_once '../includes/helpers.php';
-require_once 'auth.php';
+require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/helpers.php';
+require_once __DIR__ . '/auth.php';
 
-if (!isset($pdo)) {
+/** @var PDO|null $pdo */
+$pdo = $pdo ?? null;
+if (!($pdo instanceof PDO)) {
     die("<div class='admin-container'><h1>Fehler</h1><p>Datenbankverbindung nicht verfügbar.</p><a href='manage_pages.php' class='admin-btn'>Zurück</a></div>");
 }
 
@@ -131,7 +133,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 // === AJAX HANDLER: PROJEKT ABRUFEN (GET) ===
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action']) && $_GET['action'] === 'get_project') {
     header('Content-Type: application/json; charset=utf-8');
-    $id = (int)$_GET['id'];
+    $id = (int)($_GET['id'] ?? 0);
 
     $stmt = $pdo->prepare("SELECT * FROM projects WHERE id = ?");
     $stmt->execute([$id]);
@@ -150,7 +152,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     header('Content-Type: application/json; charset=utf-8');
     try {
         // Medien werden NICHT gelöscht (sie liegen zentral), nur die Verknüpfung (das Projekt)
-        $pdo->prepare("DELETE FROM projects WHERE id = ?")->execute([(int)$_POST['id']]);
+        $pdo->prepare("DELETE FROM projects WHERE id = ?")->execute([(int)($_POST['id'] ?? 0)]);
         echo json_encode(['success' => true]);
     } catch (PDOException $e) {
         echo json_encode(['success' => false, 'message' => $e->getMessage()]);
@@ -161,7 +163,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 // === AJAX HANDLER: STATUS TOGGLE ===
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'toggle_status') {
     header('Content-Type: application/json; charset=utf-8');
-    $id    = (int)$_POST['id'];
+    $id    = (int)($_POST['id'] ?? 0);
     $field = $_POST['field'] ?? '';
 
     if (!in_array($field, ['is_visible', 'is_featured'], true)) {

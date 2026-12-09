@@ -1,18 +1,20 @@
 <?php
 // admin/api_schema.php
-require_once 'auth.php';
-require_once '../includes/db.php';
-require_once '../includes/schema.php';
+require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/schema.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
-if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
     http_response_code(405);
     echo json_encode(['success' => false, 'message' => 'Methode nicht erlaubt.'], JSON_UNESCAPED_UNICODE);
     exit;
 }
 
-if (!isset($pdo)) {
+/** @var PDO|null $pdo */
+$pdo = $pdo ?? null;
+if (!($pdo instanceof PDO)) {
     http_response_code(500);
     echo json_encode(['success' => false, 'message' => 'Datenbankverbindung nicht verfügbar.'], JSON_UNESCAPED_UNICODE);
     exit;

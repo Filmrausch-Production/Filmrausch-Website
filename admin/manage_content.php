@@ -1,12 +1,14 @@
 <?php
 // admin/manage_content.php
 
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
+require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/../includes/db.php';
 
-require_once 'auth.php';
-require_once '../includes/db.php';
+/** @var PDO|null $pdo */
+$pdo = $pdo ?? null;
+if (!($pdo instanceof PDO)) {
+    die("<div class='admin-container'><h1>Fehler</h1><p>Datenbankverbindung nicht verfügbar.</p><a href='dashboard.php' class='admin-btn'>Zurück</a></div>");
+}
 
 try {
     $pdo->exec("CREATE TABLE IF NOT EXISTS site_content (
@@ -30,30 +32,30 @@ try {
         }
     }
 } catch (PDOException $e) {
-    die("<div class='admin-alert admin-alert-error'><strong>Datenbank-Fehler (Setup):</strong><br> " . $e->getMessage() . "</div>");
+    die("<div class='admin-alert admin-alert-error'><strong>Datenbank-Fehler (Setup):</strong><br> " . htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8') . "</div>");
 }
 
 $success_msg = '';
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['content'])) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['content']) && is_array($_POST['content'])) {
     try {
         $updateStmt = $pdo->prepare("UPDATE site_content SET content_value = ? WHERE section_key = ?");
         foreach ($_POST['content'] as $key => $value) {
-            $clean_value = trim($value);
-            $updateStmt->execute([$clean_value, $key]);
+            $clean_value = trim((string)$value);
+            $updateStmt->execute([$clean_value, (string)$key]);
         }
         $success_msg = "Alle Texte wurden erfolgreich aktualisiert!";
     } catch (PDOException $e) {
-        die("<div class='admin-alert admin-alert-error'><strong>Datenbank-Fehler (Update):</strong><br> " . $e->getMessage() . "</div>");
+        die("<div class='admin-alert admin-alert-error'><strong>Datenbank-Fehler (Update):</strong><br> " . htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8') . "</div>");
     }
 }
 
 try {
-    $contents = $pdo->query("SELECT * FROM site_content ORDER BY id ASC")->fetchAll();
+    $contents = $pdo->query("SELECT * FROM site_content ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
 } catch (PDOException $e) {
-    die("<div class='admin-alert admin-alert-error'><strong>Datenbank-Fehler (Abruf):</strong><br> " . $e->getMessage() . "</div>");
+    die("<div class='admin-alert admin-alert-error'><strong>Datenbank-Fehler (Abruf):</strong><br> " . htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8') . "</div>");
 }
 
-include 'includes/admin_header.php';
+include __DIR__ . '/includes/admin_header.php';
 ?>
 
 <div class="admin-container">
@@ -64,26 +66,27 @@ include 'includes/admin_header.php';
         </div>
     </header>
 
-    <?php if ($success_msg): ?>
+    <?php if ($success_msg !== ''): ?>
         <div class="admin-alert admin-alert-success mt-30">
-            <?php echo $success_msg; ?>
+            <?php echo htmlspecialchars($success_msg, ENT_QUOTES, 'UTF-8'); ?>
         </div>
     <?php endif; ?>
 
     <form method="POST" action="manage_content.php" class="card mt-30">
         <?php foreach ($contents as $row): ?>
+            <?php $safeKey = htmlspecialchars((string)$row['section_key'], ENT_QUOTES, 'UTF-8'); ?>
             <div class="admin-form-group">
                 <label class="admin-label">
-                    <?php echo htmlspecialchars($row['description']); ?>
+                    <?php echo htmlspecialchars((string)$row['description'], ENT_QUOTES, 'UTF-8'); ?>
                 </label>
 
-                <?php if (strlen($row['content_value']) < 50 && strpos($row['section_key'], 'text') === false): ?>
-                    <input type="text" name="content[<?php echo $row['section_key']; ?>]"
-                        value="<?php echo htmlspecialchars($row['content_value']); ?>"
+                <?php if (strlen((string)$row['content_value']) < 50 && strpos((string)$row['section_key'], 'text') === false): ?>
+                    <input type="text" name="content[<?php echo $safeKey; ?>]"
+                        value="<?php echo htmlspecialchars((string)$row['content_value'], ENT_QUOTES, 'UTF-8'); ?>"
                         class="admin-input">
                 <?php else: ?>
-                    <textarea name="content[<?php echo $row['section_key']; ?>]" rows="5"
-                        class="admin-input"><?php echo htmlspecialchars($row['content_value']); ?></textarea>
+                    <textarea name="content[<?php echo $safeKey; ?>]" rows="5"
+                        class="admin-input"><?php echo htmlspecialchars((string)$row['content_value'], ENT_QUOTES, 'UTF-8'); ?></textarea>
                 <?php endif; ?>
             </div>
         <?php endforeach; ?>
@@ -93,4 +96,4 @@ include 'includes/admin_header.php';
         </div>
     </form>
 </div>
-<?php include 'includes/admin_footer.php'; ?>
+<?php include __DIR__ . '/includes/admin_footer.php'; ?>

@@ -1,15 +1,18 @@
 <?php
 // admin/api_blocks.php
-require_once '../includes/db.php';
-require_once 'auth.php';
+require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/auth.php';
 
-if (!isset($pdo)) {
+header('Content-Type: application/json; charset=utf-8');
+
+/** @var PDO|null $pdo */
+$pdo = $pdo ?? null;
+if (!($pdo instanceof PDO)) {
     echo json_encode(['success' => false, 'message' => 'Datenbankverbindung nicht verfügbar.']);
     exit;
 }
 
-header('Content-Type: application/json');
-$method = $_SERVER['REQUEST_METHOD'];
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
 // === 1. BAUM LESEN (GET) ===
 if ($method === 'GET') {

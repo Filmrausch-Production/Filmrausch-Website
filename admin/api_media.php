@@ -1,14 +1,16 @@
 <?php
 // admin/api_media.php
-require_once '../includes/db.php';
-require_once 'auth.php'; // Schutz, damit nur Admins Bilder hochladen können
+require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/auth.php'; // Schutz, damit nur Admins Bilder hochladen können
 
-if (!isset($pdo)) {
+header('Content-Type: application/json; charset=utf-8');
+
+/** @var PDO|null $pdo */
+$pdo = $pdo ?? null;
+if (!($pdo instanceof PDO)) {
     echo json_encode(['success' => false, 'message' => 'Datenbankverbindung nicht verfügbar.']);
     exit;
 }
-
-header('Content-Type: application/json');
 
 $action = $_REQUEST['action'] ?? '';
 
@@ -60,15 +62,30 @@ if ($action === 'get_media' && $_SERVER['REQUEST_METHOD'] === 'GET') {
     exit;
 }
 
-// === 3. METADATEN UPDATEN ===
+// === 3. METADATEN UPDATEN (unterstützt Einzel- & Mehrfach-Bearbeitung ohne Datenverlust) ===
 if ($action === 'update_media' && $_SERVER['REQUEST_METHOD'] === 'POST') {
-    $id = (int)$_POST['id'];
-    $alt_text = trim($_POST['alt_text'] ?? '');
-    $comment = trim($_POST['comment'] ?? '');
-    $tags = $_POST['tags'] ?? '';
+    $id      = (int)($_POST['id'] ?? 0);
+    $updates = [];
+    $params  = [];
 
-    $stmt = $pdo->prepare("UPDATE media SET alt_text = ?, comment = ?, tags = ? WHERE id = ?");
-    $stmt->execute([$alt_text, $comment, $tags, $id]);
+    if (array_key_exists('alt_text', $_POST)) {
+        $updates[] = 'alt_text = ?';
+        $params[]  = trim((string)$_POST['alt_text']);
+    }
+    if (array_key_exists('comment', $_POST)) {
+        $updates[] = 'comment = ?';
+        $params[]  = trim((string)$_POST['comment']);
+    }
+    if (array_key_exists('tags', $_POST)) {
+        $updates[] = 'tags = ?';
+        $params[]  = trim((string)$_POST['tags']);
+    }
+
+    if ($id > 0 && !empty($updates)) {
+        $params[] = $id;
+        $stmt     = $pdo->prepare('UPDATE media SET ' . implode(', ', $updates) . ' WHERE id = ?');
+        $stmt->execute($params);
+    }
 
     echo json_encode(['success' => true]);
     exit;
@@ -76,7 +93,7 @@ if ($action === 'update_media' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // === 4. BILD LÖSCHEN ===
 if ($action === 'delete_media' && $_SERVER['REQUEST_METHOD'] === 'POST') {
-    $id = (int)$_POST['id'];
+    $id = (int)($_POST['id'] ?? 0);
 
     $stmt = $pdo->prepare("SELECT filename FROM media WHERE id = ?");
     $stmt->execute([$id]);

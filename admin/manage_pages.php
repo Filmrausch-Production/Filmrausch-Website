@@ -1,17 +1,20 @@
 <?php
 // admin/manage_pages.php
 
-require_once '../includes/db.php';
-require_once 'auth.php';
-if (!isset($pdo)) {
-    die("<div class='admin-container'><h1>Fehler</h1><p>Datenbankverbindung nicht verfügbar.</p><a href='manage_pages.php' class='admin-btn'>Zurück</a></div>");
+require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/auth.php';
+
+/** @var PDO|null $pdo */
+$pdo = $pdo ?? null;
+if (!($pdo instanceof PDO)) {
+    die("<div class='admin-container'><h1>Fehler</h1><p>Datenbankverbindung nicht verfügbar.</p><a href='dashboard.php' class='admin-btn'>Zurück</a></div>");
 }
 
 // === AJAX HANDLER: EINSTELLUNGEN SPEICHERN (Legacy-Support) ===
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'save_settings') {
     header('Content-Type: application/json; charset=utf-8');
-    $page_id       = (int)$_POST['page_id'];
-    $settings_json = $_POST['settings_json'];
+    $page_id       = (int)($_POST['page_id'] ?? 0);
+    $settings_json = (string)($_POST['settings_json'] ?? '{}');
 
     $stmt = $pdo->prepare("UPDATE pages SET settings_json = ? WHERE id = ?");
     if ($stmt->execute([$settings_json, $page_id])) {
@@ -26,7 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action']) && $_GET['action'] === 'get_page') {
     header('Content-Type: application/json; charset=utf-8');
     $stmt = $pdo->prepare("SELECT * FROM pages WHERE id = ?");
-    $stmt->execute([(int)$_GET['id']]);
+    $stmt->execute([(int)($_GET['id'] ?? 0)]);
     $page = $stmt->fetch(PDO::FETCH_ASSOC);
     echo json_encode($page ? ['success' => true, 'data' => $page] : ['success' => false, 'message' => 'Nicht gefunden'], JSON_UNESCAPED_UNICODE);
     exit;
@@ -111,7 +114,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 // === AJAX HANDLER: SEITE LÖSCHEN (POST) ===
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'delete_page') {
     header('Content-Type: application/json; charset=utf-8');
-    $pdo->prepare("DELETE FROM pages WHERE id = ?")->execute([(int)$_POST['id']]);
+    $pdo->prepare("DELETE FROM pages WHERE id = ?")->execute([(int)($_POST['id'] ?? 0)]);
     echo json_encode(['success' => true]);
     exit;
 }

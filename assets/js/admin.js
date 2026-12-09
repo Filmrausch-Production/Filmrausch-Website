@@ -15,7 +15,9 @@ async function fetchMediaDataSilently() {
   try {
     const res = await fetch("api_media.php?action=get_media");
     const json = await res.json();
-    if (json.success) allMediaData = json.data;
+    if (json.success && Array.isArray(json.data)) {
+      allMediaData = json.data.map((m) => ({ ...m, id: Number(m.id) }));
+    }
   } catch (e) {}
 }
 
@@ -494,9 +496,9 @@ async function loadMedia() {
     const res = await fetch("api_media.php?action=get_media");
     const json = await res.json();
 
-    if (json.success) {
-      // 1. Daten in der globalen Variable speichern
-      allMediaData = json.data;
+    if (json.success && Array.isArray(json.data)) {
+      // 1. Daten mit numerischer ID in der globalen Variable speichern
+      allMediaData = json.data.map((m) => ({ ...m, id: Number(m.id) }));
 
       // 2. Den Renderer aufrufen (dieser baut das HTML und ruft am Ende updateMediaUI() auf)
       renderMedia();
@@ -599,36 +601,43 @@ function updateMediaUI() {
     ? `${selectedMediaIds.length} Bilder bearbeiten`
     : "Bilddetails";
 
-  // Smart Metadata Merging
+  // Smart Metadata Merging (inkl. Tags!)
   let sharedAlt = null;
+  let sharedTags = null;
   let sharedComment = null;
   let first = true;
 
   selectedMediaIds.forEach((id) => {
-    const item = allMediaData.find((m) => m.id === id);
+    const item = allMediaData.find((m) => m.id == id);
     if (item) {
       if (first) {
         sharedAlt = item.alt_text || "";
+        sharedTags = item.tags || "";
         sharedComment = item.comment || "";
         first = false;
       } else {
         if (sharedAlt !== (item.alt_text || "")) sharedAlt = "...";
+        if (sharedTags !== (item.tags || "")) sharedTags = "...";
         if (sharedComment !== (item.comment || "")) sharedComment = "...";
       }
     }
   });
 
-  document.getElementById("mediaAltText").value = sharedAlt;
-  document.getElementById("mediaComment").value = sharedComment;
+  document.getElementById("mediaAltText").value = sharedAlt ?? "";
+  const mediaTagsInput = document.getElementById("mediaTags");
+  if (mediaTagsInput) mediaTagsInput.value = sharedTags ?? "";
+  document.getElementById("mediaComment").value = sharedComment ?? "";
 
   if (isMulti) {
     document.getElementById("mediaSidebarPreview").style.display = "none";
     document.getElementById("mediaSidebarMultiIcon").style.display = "flex";
   } else {
-    const media = allMediaData.find((m) => m.id === selectedMediaIds[0]);
-    document.getElementById("mediaSidebarPreview").style.display = "block";
-    document.getElementById("mediaSidebarPreview").src =
-      `../uploads/media/${media.filename}`;
+    const media = allMediaData.find((m) => m.id == selectedMediaIds[0]);
+    if (media) {
+      document.getElementById("mediaSidebarPreview").style.display = "block";
+      document.getElementById("mediaSidebarPreview").src =
+        `../uploads/media/${media.filename}`;
+    }
     document.getElementById("mediaSidebarMultiIcon").style.display = "none";
   }
 }
@@ -636,9 +645,11 @@ function updateMediaUI() {
 async function updateMediaDetails() {
   if (selectedMediaIds.length === 0) return;
   const btn = document.getElementById("mediaSaveBtn");
-  btn.innerText = "Speichert...";
+  btn.innerText = "Speichert…";
 
   const altText = document.getElementById("mediaAltText").value;
+  const mediaTagsInput = document.getElementById("mediaTags");
+  const tagsText = mediaTagsInput ? mediaTagsInput.value : "...";
   const comment = document.getElementById("mediaComment").value;
 
   const requests = selectedMediaIds.map((id) => {
@@ -647,6 +658,7 @@ async function updateMediaDetails() {
     formData.append("id", id);
     // Wenn das Feld auf "..." steht, wurde es nicht verändert, also nicht überschreiben
     if (altText !== "...") formData.append("alt_text", altText);
+    if (tagsText !== "...") formData.append("tags", tagsText);
     if (comment !== "...") formData.append("comment", comment);
     return fetch("api_media.php", { method: "POST", body: formData });
   });
@@ -655,20 +667,21 @@ async function updateMediaDetails() {
     await Promise.all(requests);
     // Lokale Daten updaten
     selectedMediaIds.forEach((id) => {
-      const m = allMediaData.find((x) => x.id === id);
+      const m = allMediaData.find((x) => x.id == id);
       if (m) {
         if (altText !== "...") m.alt_text = altText;
+        if (tagsText !== "...") m.tags = tagsText;
         if (comment !== "...") m.comment = comment;
       }
     });
-    btn.innerText = "Gespeichert!";
-    setTimeout(() => (btn.innerText = "Speichern"), 2000);
+    btn.innerText = "✓ Gespeichert!";
+    setTimeout(() => (btn.innerText = "Details speichern"), 2000);
 
     // Grid neu laden, damit die Hover-Infos aktualisiert werden
     loadMedia();
   } catch (e) {
     alert("Fehler beim Speichern.");
-    btn.innerText = "Speichern";
+    btn.innerText = "Details speichern";
   }
 }
 

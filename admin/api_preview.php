@@ -1,9 +1,12 @@
 <?php
 // admin/api_preview.php
 
-require_once 'auth.php';
-require_once '../includes/db.php';
-require_once '../includes/renderer.php';
+require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/renderer.php';
+
+/** @var PDO|null $pdo */
+$pdo = $pdo ?? null;
 
 // JSON-Payload vom JavaScript empfangen
 $data = json_decode(file_get_contents('php://input'), true);

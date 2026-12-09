@@ -41,7 +41,7 @@ $doc_title = !empty($page_title_override)
     <div class="aperture-overlay" id="aperture"></div>
 
     <!-- Navbar & Hamburger Menu -->
-    <?php include 'components/navbar.php'; ?>
+    <?php include __DIR__ . '/components/navbar.php'; ?>
     <!-- Ränder (Film Border) -->
     <div class="film-border top" id="fb-top"></div>
     <div class="film-border bottom" id="fb-bottom"></div>
