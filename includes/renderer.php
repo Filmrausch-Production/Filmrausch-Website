@@ -51,6 +51,12 @@ function interpolateBlockContent(
     $resolvedContent = $content;
 
     foreach ($resolvedContent as $key => $value) {
+        // Verschachtelte Action-Router-Felder (z. B. URL oder PopUp-ID mit Magic Links im Query Loop) ebenfalls auflösen
+        if ($key === 'action' && is_array($value)) {
+            $resolvedContent[$key] = interpolateBlockContent($value, $blockType, $currentContext, $pageContext, $isPreview);
+            continue;
+        }
+
         if (!is_string($value) || strpos($value, '{{') === false) {
             continue;
         }
@@ -319,6 +325,30 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
             $html .= '</div>';
             break;
 
+        case 'popup':
+            $rawPopupId = trim((string)($content['popup_id'] ?? ''));
+            $popupId    = preg_replace('/[^a-zA-Z0-9_-]/', '', $rawPopupId);
+            if ($popupId === '') {
+                $popupId = 'popup_default';
+            }
+            $popupTitle  = trim((string)($content['title'] ?? ''));
+            $dialogClass = implode(' ', array_merge(['cms-popup-dialog'], $safeClasses));
+
+            $html .= '<div class="cms-popup-overlay" id="cms-popup-' . htmlspecialchars($popupId, ENT_QUOTES, 'UTF-8') . '" data-popup-id="' . htmlspecialchars($popupId, ENT_QUOTES, 'UTF-8') . '" aria-hidden="true" role="dialog" aria-modal="true">';
+            $html .= '<div class="' . $dialogClass . '">';
+            $html .= '<button type="button" class="cms-popup-close" data-popup-action="close" aria-label="PopUp schließen">✕</button>';
+            if ($popupTitle !== '') {
+                $html .= '<h3 class="cms-popup-title">' . htmlspecialchars($popupTitle, ENT_QUOTES, 'UTF-8') . '</h3>';
+            }
+            $html .= '<div class="cms-popup-body">';
+            foreach ($children as $child) {
+                if (is_array($child)) {
+                    $html .= renderBlock($child, $current_context, $page_context, $render_options);
+                }
+            }
+            $html .= '</div></div></div>';
+            break;
+
         case 'carousel':
             $slidesList   = [];
             $infoList     = [];
@@ -476,10 +506,65 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
             break;
 
         case 'button':
-            $text   = htmlspecialchars((string)($content['text'] ?? 'Klicken'), ENT_QUOTES, 'UTF-8');
-            $url    = htmlspecialchars((string)($content['url'] ?? '#'), ENT_QUOTES, 'UTF-8');
-            $target = !empty($content['new_tab']) ? ' target="_blank" rel="noopener noreferrer"' : '';
-            $html  .= '<a href="' . ($url !== '' ? $url : '#') . '"' . $classString . $target . '>' . $text . '</a>';
+            $rawBtnText = trim((string)($content['text'] ?? ''));
+            $text       = htmlspecialchars($rawBtnText !== '' ? $rawBtnText : 'Klicken', ENT_QUOTES, 'UTF-8');
+            $btnClasses = !empty($safeClasses) ? $safeClasses : ['btn'];
+
+            $action = (isset($content['action']) && is_array($content['action'])) ? $content['action'] : null;
+
+            if ($action !== null) {
+                $mode = (string)($action['mode'] ?? 'internal');
+
+                if ($mode === 'popup_open') {
+                    $popupTarget = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($action['popupId'] ?? ''));
+                    $clsAttr     = ' class="' . implode(' ', $btnClasses) . '"';
+                    $html       .= '<a href="#" role="button" data-popup-open="' . htmlspecialchars($popupTarget, ENT_QUOTES, 'UTF-8') . '"' . $clsAttr . '>' . $text . '</a>';
+                    break;
+                }
+
+                if ($mode === 'popup_close') {
+                    $popupTarget = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($action['popupId'] ?? ''));
+                    $targetAttr  = $popupTarget !== ''
+                        ? ' data-popup-target="' . htmlspecialchars($popupTarget, ENT_QUOTES, 'UTF-8') . '"'
+                        : '';
+                    $clsAttr = ' class="' . implode(' ', $btnClasses) . '"';
+                    $html   .= '<a href="#" role="button" data-popup-action="close"' . $targetAttr . $clsAttr . '>' . $text . '</a>';
+                    break;
+                }
+
+                if ($mode === 'internal') {
+                    $pageUrl = trim((string)($action['pageUrl'] ?? '/index.php'));
+                    $anchor  = trim((string)($action['anchor'] ?? ''));
+                    if ($anchor !== '' && $anchor[0] !== '#') {
+                        $anchor = '#' . $anchor;
+                    }
+                    $finalHref   = htmlspecialchars(($pageUrl !== '' ? $pageUrl : '#') . $anchor, ENT_QUOTES, 'UTF-8');
+                    $newTab      = !empty($action['newTab']);
+                    $useAperture = !$newTab && !empty($action['useAperture']) && $anchor === '';
+
+                    if ($useAperture && !in_array('trigger-aperture', $btnClasses, true)) {
+                        $btnClasses[] = 'trigger-aperture';
+                    }
+                    $clsAttr    = ' class="' . implode(' ', $btnClasses) . '"';
+                    $targetAttr = $newTab ? ' target="_blank" rel="noopener noreferrer"' : '';
+                    $html      .= '<a href="' . $finalHref . '"' . $clsAttr . $targetAttr . '>' . $text . '</a>';
+                    break;
+                }
+
+                // mode === 'external'
+                $extUrl     = trim((string)($action['url'] ?? '#'));
+                $finalHref  = htmlspecialchars($extUrl !== '' ? $extUrl : '#', ENT_QUOTES, 'UTF-8');
+                $targetAttr = !empty($action['newTab']) ? ' target="_blank" rel="noopener noreferrer"' : '';
+                $clsAttr    = ' class="' . implode(' ', $btnClasses) . '"';
+                $html      .= '<a href="' . $finalHref . '"' . $clsAttr . $targetAttr . '>' . $text . '</a>';
+                break;
+            }
+
+            // Abwärtskompatibilität für bestehende Buttons ohne action-Objekt
+            $url     = htmlspecialchars((string)($content['url'] ?? '#'), ENT_QUOTES, 'UTF-8');
+            $target  = !empty($content['new_tab']) ? ' target="_blank" rel="noopener noreferrer"' : '';
+            $clsAttr = ' class="' . implode(' ', $btnClasses) . '"';
+            $html   .= '<a href="' . ($url !== '' ? $url : '#') . '"' . $clsAttr . $target . '>' . $text . '</a>';
             break;
 
         case 'image':

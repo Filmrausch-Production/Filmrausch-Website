@@ -960,3 +960,37 @@ body.is-dragging .editor-dropzone.sortable-dragover {
   justify-content: center;
   gap: 16px;
 }
+
+/* === SCHRITT 4.6: POPUP-CONTAINER IM EDITOR === */
+.editor-block-wrapper.is-popup > .editor-dropzone {
+  border: 1px dashed rgba(223, 202, 155, 0.45);
+  background: rgba(10, 17, 24, 0.65);
+  box-shadow: inset 0 0 25px rgba(0, 0, 0, 0.45);
+}
+
+.editor-block-wrapper.is-popup > .editor-dropzone:empty::before {
+  content: "PopUp-Inhalt hierher ziehen (auf der Live-Seite unsichtbar bis zum Klick auf einen verknüpften Button)";
+  color: rgba(223, 202, 155, 0.55);
+}
+
+.editor-block-wrapper.is-popup > .editor-block-overlay > span {
+  color: var(--gold);
+}
+
+.editor-block-wrapper.is-popup.is-collapsed-popup > .editor-dropzone {
+  display: none !important;
+}
+
+.editor-block-wrapper.is-popup.is-collapsed-popup {
+  min-height: 40px;
+  border: 1px dashed rgba(223, 202, 155, 0.35);
+  background: rgba(223, 202, 155, 0.04);
+}
+
+.editor-block-wrapper.is-popup.is-collapsed-popup > .editor-block-overlay {
+  position: relative;
+  opacity: 0.9;
+  visibility: visible;
+  pointer-events: auto;
+  box-shadow: none;
+}

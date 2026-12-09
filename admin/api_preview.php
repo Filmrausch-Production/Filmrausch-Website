@@ -85,7 +85,7 @@ if (($data['action'] ?? '') === 'preview_query_loop') {
                     continue;
                 }
                 $childType        = (string)($child['type'] ?? '');
-                $isChildContainer = in_array($childType, ['section', 'flex_box', 'grid', 'carousel', 'queryLoop'], true);
+                $isChildContainer = in_array($childType, ['section', 'flex_box', 'grid', 'carousel', 'queryLoop', 'popup'], true);
                 $renderedChild    = renderBlock($child, $row, $page_context, ['is_preview' => true]);
                 $extraCloneClass  = $isChildContainer ? ' is-container-clone' : '';
 
@@ -134,7 +134,7 @@ $html = renderBlock($node, $current_context, $page_context, ['is_preview' => tru
 
 // 5. Fallback für leere Atome (damit sie im Editor nicht unsichtbar werden)
 $clean_html   = trim(strip_tags($html, '<img><video><hr>'));
-$is_container = in_array($node['type'], ['section', 'flex_box', 'grid', 'carousel', 'queryLoop'], true);
+$is_container = in_array($node['type'], ['section', 'flex_box', 'grid', 'carousel', 'queryLoop', 'popup'], true);
 
 if ($clean_html === '' && !$is_container && $node['type'] !== 'spacer') {
     $html = '<div style="opacity: 0.4; font-style: italic; padding: 10px; border: 1px dashed rgba(255,255,255,0.1);">Leerer Block: '

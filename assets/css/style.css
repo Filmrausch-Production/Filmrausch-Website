@@ -1453,6 +1453,118 @@ video {
   position: relative;
 }
 
+/* === SCHRITT 4.6: CINEASTISCHE CMS-POPUPS / MODALS === */
+.cms-popup-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 6000;
+  background: rgba(5, 8, 12, 0.88);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 24px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.3s ease,
+    visibility 0.3s ease;
+}
+
+.cms-popup-overlay.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.cms-popup-dialog {
+  position: relative;
+  width: 100%;
+  max-width: 720px;
+  max-height: 90vh;
+  max-height: 90dvh;
+  overflow-y: auto;
+  background: var(--navy);
+  border: 1px solid rgba(223, 202, 155, 0.3);
+  border-radius: 8px;
+  padding: 40px 36px 36px;
+  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.85);
+  transform: translateY(18px) scale(0.97);
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cms-popup-overlay.is-open .cms-popup-dialog {
+  transform: translateY(0) scale(1);
+}
+
+.cms-popup-dialog.popup-sm {
+  max-width: 480px;
+}
+
+.cms-popup-dialog.popup-md {
+  max-width: 720px;
+}
+
+.cms-popup-dialog.popup-lg {
+  max-width: 1040px;
+}
+
+.cms-popup-dialog.popup-xl {
+  max-width: 90vw;
+}
+
+.cms-popup-close {
+  position: absolute;
+  top: 16px;
+  right: 18px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(223, 202, 155, 0.25);
+  border-radius: 4px;
+  color: var(--gold);
+  width: 36px;
+  height: 36px;
+  font-size: 1.1rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+  z-index: 5;
+}
+
+.cms-popup-close:hover {
+  background: var(--gold);
+  color: var(--navy);
+}
+
+.cms-popup-title {
+  font-family: var(--font-heading);
+  color: var(--gold);
+  font-size: 1.8rem;
+  margin-bottom: 20px;
+  padding-right: 40px;
+}
+
+.cms-popup-body {
+  width: 100%;
+}
+
+@media (max-width: 768px) {
+  .cms-popup-overlay {
+    padding: 14px;
+  }
+
+  .cms-popup-dialog {
+    padding: 32px 20px 24px;
+  }
+
+  .cms-popup-title {
+    font-size: 1.4rem;
+  }
+}
+
 .hero-logo {
   opacity: 0;
   transform: scale(0.95);

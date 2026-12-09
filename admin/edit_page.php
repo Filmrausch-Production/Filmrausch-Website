@@ -34,7 +34,7 @@ foreach ($allComponents as $comp) {
     $schema = json_decode($comp['schema_json'], true);
     $type   = $schema['type'] ?? 'text';
 
-    if (in_array($type, ['section', 'flex_box', 'grid', 'carousel', 'queryLoop'])) {
+    if (in_array($type, ['section', 'flex_box', 'grid', 'carousel', 'queryLoop', 'popup'])) {
         $containers[] = $comp;
     } elseif (in_array($type, ['contactForm', 'projectCard', 'projectCredits'])) {
         $smartBlocks[] = $comp;
@@ -60,6 +60,7 @@ include 'includes/admin_header.php';
 ?>
 
 <link rel="stylesheet" href="../assets/css/style.css">
+<link rel="stylesheet" href="../assets/css/responsive.css">
 <link rel="stylesheet" href="../assets/css/pageBuilder.css">
 
 <link href="https://cdn.quilljs.com/1.3.6/quill.snow.css" rel="stylesheet">

@@ -485,6 +485,72 @@ function initCmsCarousels() {
 }
 initCmsCarousels();
 
+// === CMS PopUps & Action-Routing (Öffnen, Schließen, ESC, Backdrop & Video-Auto-Pause) ===
+function closeCmsPopupElement(overlayEl) {
+    if (!overlayEl) return;
+    overlayEl.classList.remove('is-open');
+    overlayEl.setAttribute('aria-hidden', 'true');
+
+    // Eingebettete HTML5-Videos oder Video-Iframes beim Schließen automatisch pausieren
+    overlayEl.querySelectorAll('video').forEach((vid) => {
+        try {
+            vid.pause();
+        } catch (e) {}
+    });
+    overlayEl.querySelectorAll('iframe').forEach((frame) => {
+        const src = frame.getAttribute('src') || '';
+        if (/youtube\.com|youtu\.be|vimeo\.com/i.test(src)) {
+            frame.setAttribute('src', src);
+        }
+    });
+}
+
+function initCmsPopups() {
+    document.addEventListener('click', (e) => {
+        const openTrigger = e.target.closest('[data-popup-open]');
+        if (openTrigger) {
+            e.preventDefault();
+            e.stopPropagation();
+            const targetId = openTrigger.getAttribute('data-popup-open') || '';
+            if (!targetId) return;
+            const popupEl = document.querySelector(`.cms-popup-overlay[data-popup-id="${CSS.escape(targetId)}"]`);
+            if (popupEl) {
+                popupEl.classList.add('is-open');
+                popupEl.setAttribute('aria-hidden', 'false');
+            }
+            return;
+        }
+
+        const closeTrigger = e.target.closest('[data-popup-action="close"]');
+        if (closeTrigger) {
+            e.preventDefault();
+            e.stopPropagation();
+            const specificTarget = closeTrigger.getAttribute('data-popup-target') || '';
+            if (specificTarget) {
+                const specificPopup = document.querySelector(`.cms-popup-overlay[data-popup-id="${CSS.escape(specificTarget)}"]`);
+                closeCmsPopupElement(specificPopup);
+            } else {
+                const parentPopup = closeTrigger.closest('.cms-popup-overlay')
+                    || document.querySelector('.cms-popup-overlay.is-open');
+                closeCmsPopupElement(parentPopup);
+            }
+            return;
+        }
+
+        // Klick direkt auf den abgedunkelten Hintergrund schließt das PopUp
+        if (e.target.classList && e.target.classList.contains('cms-popup-overlay')) {
+            closeCmsPopupElement(e.target);
+        }
+    }, true);
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            document.querySelectorAll('.cms-popup-overlay.is-open').forEach(closeCmsPopupElement);
+        }
+    });
+}
+initCmsPopups();
+
 function handleSwipe() {
     const threshold = 40; 
     if (touchEndX < touchStartX - threshold) {

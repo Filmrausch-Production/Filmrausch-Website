@@ -1,0 +1,109 @@
+/* assets/css/responsive.css – Globale Responsive- & Mobile-Regeln für Baukasten & Live-Frontend */
+
+/* === DESKTOP & ALLGEMEINE CONTAINER-BREITEN === */
+.cms-page-content > section {
+  padding-left: 5%;
+  padding-right: 5%;
+}
+
+.container-1000 {
+  max-width: 1000px;
+  width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.container-1200 {
+  max-width: 1200px;
+  width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.gap-50 {
+  gap: 50px;
+}
+
+/* === TABLET & SMARTPHONE (<= 768px) === */
+@media (max-width: 768px) {
+  .cms-page-content > section {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+
+  /* 1. Automatisches 1-Spalten-Stacking für alle mehrspaltigen Grids (Bild oben, Text darunter) */
+  .grid-cols-2:not(.mobile-keep-2),
+  .grid-cols-3:not(.mobile-keep-2),
+  .grid-cols-4:not(.mobile-keep-2) {
+    grid-template-columns: 1fr;
+  }
+
+  /* Option: 2 Spalten bewusst auch auf dem Smartphone beibehalten */
+  .grid.mobile-keep-2 {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  /* Option: Reihenfolge im 1-Spalten-Grid umkehren (z. B. wenn Bild rechts lag -> mobil nach oben!) */
+  .grid.mobile-reverse:not(.mobile-keep-2) > *:first-child {
+    order: 2;
+  }
+  .grid.mobile-reverse:not(.mobile-keep-2) > *:nth-child(2) {
+    order: 1;
+  }
+
+  /* 2. Flex-Box Mobile-Stacking */
+  .flex-row.mobile-stack {
+    flex-direction: column;
+  }
+
+  .flex-row.mobile-stack-reverse {
+    flex-direction: column-reverse;
+  }
+
+  /* 3. Große Desktop-Abstände auf Mobilgeräten harmonisch verkleinern */
+  .gap-40,
+  .gap-50 {
+    gap: 24px;
+  }
+
+  .py-80 {
+    padding-top: 48px;
+    padding-bottom: 48px;
+  }
+
+  /* 4. Skalierung von CMS-Überschriften & Content-Bildern wie auf index.php */
+  .cms-page-content h1 {
+    font-size: 2.3rem;
+  }
+
+  .cms-page-content h2 {
+    font-size: 1.85rem;
+  }
+
+  .cms-page-content h3 {
+    font-size: 1.55rem;
+  }
+
+  .cms-page-content h4 {
+    font-size: 1.25rem;
+  }
+
+  .cms-page-content img {
+    width: 100%;
+    height: 230px;
+  }
+
+  .cms-page-content .img-sm,
+  .cms-page-content .img-md,
+  .cms-page-content .img-lg {
+    width: 100%;
+    float: none;
+  }
+
+  .cms-page-content .comp-project-card {
+    width: 100%;
+    max-width: 340px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+}

@@ -2,6 +2,7 @@ const canvas = document.getElementById("editor-canvas");
 const componentsList = document.getElementById("componentsList");
 let pageBlocksData = {};
 let globalDbSchema = Object.freeze({});
+let globalCmsPages = Object.freeze([]);
 
 const CONTAINER_TYPES = [
   "flex_box",
@@ -9,6 +10,7 @@ const CONTAINER_TYPES = [
   "grid",
   "carousel",
   "queryLoop",
+  "popup",
 ];
 
 // Layout-Container, die als direkte Hülle im Query Loop die Anordnung der wiederholten Elemente steuern
@@ -209,7 +211,20 @@ function getBlockOverlayTitle(data) {
     };
     return `🎠 ${escapeHtml(data.compName)} (${posLabels[pos] || "Standard"})`;
   }
+  if (data.type === "popup") {
+    const pid = String(data.content?.popup_id || "").trim() || "unbenannt";
+    return `🪟 ${escapeHtml(data.compName)}: #${escapeHtml(pid)}`;
+  }
   return escapeHtml(data.compName);
+}
+
+function togglePopupEditorCollapse(blockId, btnEl) {
+  const wrapperEl = document.getElementById(blockId);
+  if (!wrapperEl) return;
+  const collapsed = wrapperEl.classList.toggle("is-collapsed-popup");
+  if (btnEl) {
+    btnEl.innerText = collapsed ? "▸ Ausklappen" : "▾ Einklappen";
+  }
 }
 
 function normalizeCarouselContent(rawContent) {
@@ -522,6 +537,16 @@ function createNewBlock(
     initialContent.query_config = createDefaultQueryConfig(null, true);
   } else if (blockType === "carousel") {
     initialContent = normalizeCarouselContent({});
+  } else if (blockType === "popup") {
+    initialContent = {
+      popup_id: "popup_" + Math.random().toString(36).substr(2, 5),
+      title: "",
+    };
+  } else if (blockType === "button") {
+    initialContent = {
+      text: "Mehr erfahren",
+      action: normalizeActionConfig(null, {}),
+    };
   }
 
   pageBlocksData[blockId] = {
@@ -534,16 +559,22 @@ function createNewBlock(
   };
 
   const wrapper = document.createElement("div");
-  wrapper.className = `editor-block-wrapper ${isContainer ? "is-container" : "is-atom"}${blockType === "queryLoop" ? " is-query-loop" : ""}${blockType === "carousel" ? " is-carousel" : ""}`;
+  wrapper.className = `editor-block-wrapper ${isContainer ? "is-container" : "is-atom"}${blockType === "queryLoop" ? " is-query-loop" : ""}${blockType === "carousel" ? " is-carousel" : ""}${blockType === "popup" ? " is-popup" : ""}`;
   wrapper.id = blockId;
 
   const dropzoneHtml = isContainer
     ? renderContainerDropzonesHtml(blockId, pageBlocksData[blockId])
     : "";
 
+  const collapseBtnHtml =
+    blockType === "popup"
+      ? `<button type="button" class="admin-btn-outline admin-btn-small" onclick="togglePopupEditorCollapse('${blockId}', this)">▾ Einklappen</button>`
+      : "";
+
   wrapper.innerHTML = `
         <div class="editor-block-overlay">
             <span>${getBlockOverlayTitle(pageBlocksData[blockId])}</span>
+            ${collapseBtnHtml}
             <button class="admin-btn-outline admin-btn-small" onclick="openBlockEditor('${blockId}')">✎ Bearbeiten</button>
             <button class="admin-btn-delete admin-btn-small" onclick="removeBlock('${blockId}')">✕</button>
         </div>
@@ -1075,6 +1106,338 @@ function onQueryFilterValueChange(blockId, fieldKey, filterIndex, newValue) {
 }
 
 // ==========================================
+// ACTION ROUTER & POPUPS (SCHRITT 4.6)
+// ==========================================
+
+function getAvailablePopupsOnPage() {
+  const list = [];
+  for (const [bId, bData] of Object.entries(pageBlocksData)) {
+    if (bData && bData.type === "popup") {
+      const rawId = String(bData.content?.popup_id || "").trim() || bId;
+      const cleanId = rawId.replace(/[^a-zA-Z0-9_-]/g, "");
+      const title = String(bData.content?.title || "").trim();
+      list.push({
+        id: cleanId || bId,
+        label: title ? `#${cleanId || bId} — ${title}` : `#${cleanId || bId}`,
+      });
+    }
+  }
+  return list;
+}
+
+function normalizeActionConfig(rawAction, fullBlockContent = {}) {
+  const defaultPageUrl =
+    (Array.isArray(globalCmsPages) && globalCmsPages[0]?.url) || "/index.php";
+
+  if (!rawAction || typeof rawAction !== "object" || Array.isArray(rawAction)) {
+    const legacyUrl = String(fullBlockContent?.url || "").trim();
+    const legacyNewTab = fullBlockContent?.new_tab ? 1 : 0;
+
+    if (legacyUrl && legacyUrl !== "#") {
+      const isExtOrMagic =
+        /^https?:\/\//i.test(legacyUrl) ||
+        legacyUrl.includes("{{") ||
+        legacyUrl.startsWith("mailto:") ||
+        legacyUrl.startsWith("tel:");
+
+      if (isExtOrMagic) {
+        return {
+          mode: "external",
+          pageUrl: defaultPageUrl,
+          anchor: "",
+          url: legacyUrl,
+          newTab: legacyNewTab,
+          useAperture: 0,
+          popupId: "",
+        };
+      }
+
+      const [pathPart, hashPart] = legacyUrl.split("#");
+      const normalizedPath = pathPart
+        ? pathPart.startsWith("/")
+          ? pathPart
+          : "/" + pathPart
+        : defaultPageUrl;
+      const matchesKnownPage =
+        Array.isArray(globalCmsPages) &&
+        globalCmsPages.some((p) => p.url === normalizedPath);
+
+      if (matchesKnownPage) {
+        return {
+          mode: "internal",
+          pageUrl: normalizedPath,
+          anchor: hashPart ? "#" + hashPart : "",
+          url: "",
+          newTab: legacyNewTab,
+          useAperture: legacyNewTab ? 0 : 1,
+          popupId: "",
+        };
+      }
+
+      return {
+        mode: "external",
+        pageUrl: defaultPageUrl,
+        anchor: "",
+        url: legacyUrl,
+        newTab: legacyNewTab,
+        useAperture: 0,
+        popupId: "",
+      };
+    }
+
+    return {
+      mode: "internal",
+      pageUrl: defaultPageUrl,
+      anchor: "",
+      url: "",
+      newTab: 0,
+      useAperture: 1,
+      popupId: "",
+    };
+  }
+
+  const allowedModes = ["internal", "external", "popup_open", "popup_close"];
+  const mode = allowedModes.includes(rawAction.mode)
+    ? rawAction.mode
+    : "internal";
+
+  return {
+    mode: mode,
+    pageUrl: String(rawAction.pageUrl || defaultPageUrl),
+    anchor: String(rawAction.anchor || ""),
+    url: String(rawAction.url || ""),
+    newTab: Number(rawAction.newTab) === 1 ? 1 : 0,
+    useAperture:
+      rawAction.useAperture === undefined
+        ? 1
+        : Number(rawAction.useAperture) === 1
+          ? 1
+          : 0,
+    popupId: String(rawAction.popupId || ""),
+  };
+}
+
+function renderActionRouterHtml(blockId, fieldKey, magicContext) {
+  const data = pageBlocksData[blockId];
+  data.content[fieldKey] = normalizeActionConfig(
+    data.content[fieldKey],
+    data.content,
+  );
+  const cfg = data.content[fieldKey];
+  const popups = getAvailablePopupsOnPage();
+
+  // Falls popup_open gewählt ist und noch keine popupId gesetzt wurde, automatisch das 1. PopUp vorwählen
+  if (cfg.mode === "popup_open" && !cfg.popupId && popups.length > 0) {
+    cfg.popupId = popups[0].id;
+  }
+
+  let subFieldsHtml = "";
+
+  if (cfg.mode === "internal") {
+    const groups = {};
+    (globalCmsPages || []).forEach((p) => {
+      const grp = p.group || "Seiten";
+      if (!groups[grp]) groups[grp] = [];
+      groups[grp].push(p);
+    });
+
+    let pageOptionsHtml = "";
+    for (const [grpName, grpItems] of Object.entries(groups)) {
+      pageOptionsHtml += `<optgroup label="${escapeHtml(grpName)}">`;
+      for (const p of grpItems) {
+        const sel = p.url === cfg.pageUrl ? "selected" : "";
+        pageOptionsHtml += `<option value="${escapeHtml(p.url)}" ${sel}>${escapeHtml(p.label)}</option>`;
+      }
+      pageOptionsHtml += `</optgroup>`;
+    }
+
+    subFieldsHtml = `
+      <div class="qb-field-group">
+        <span class="qb-sublabel">Ziel-Seite</span>
+        <select class="admin-input" onchange="onActionRouterFieldChange('${blockId}', '${fieldKey}', 'pageUrl', this.value)">
+          ${pageOptionsHtml}
+        </select>
+      </div>
+
+      <div class="qb-field-group">
+        <span class="qb-sublabel">Optionaler Anker / Bereich</span>
+        <input type="text" class="admin-input" placeholder="z. B. #frame-5 oder #kontakt" value="${escapeHtml(cfg.anchor)}" oninput="onActionRouterFieldChange('${blockId}', '${fieldKey}', 'anchor', this.value)">
+      </div>
+
+      <label class="admin-toggle-label">
+        <input type="checkbox" class="admin-toggle-checkbox" ${cfg.newTab ? "checked" : ""} onchange="onActionRouterBoolChange('${blockId}', '${fieldKey}', 'newTab', this.checked)">
+        In neuem Tab öffnen
+      </label>
+
+      <label class="admin-toggle-label">
+        <input type="checkbox" class="admin-toggle-checkbox" ${cfg.useAperture && !cfg.newTab ? "checked" : ""} ${cfg.newTab ? "disabled" : ""} onchange="onActionRouterBoolChange('${blockId}', '${fieldKey}', 'useAperture', this.checked)">
+        Cineastischer Blenden-Übergang
+      </label>
+    `;
+  } else if (cfg.mode === "external") {
+    const isMagic = isMagicLinkValue(cfg.url);
+    const activeCls = isMagic ? "is-active" : "";
+    const btnColor = isMagic ? "var(--gold)" : "rgba(255,255,255,0.35)";
+
+    let urlControlHtml = "";
+    if (isMagic && magicContext) {
+      const loopEntries = Object.entries(magicContext.loopOptions || {});
+      const globalEntries = Object.entries(magicContext.globalOptions || {});
+      urlControlHtml += `<select class="admin-input" onchange="onActionRouterFieldChange('${blockId}', '${fieldKey}', 'url', this.value)">`;
+      if (magicContext.inLoop && loopEntries.length > 0) {
+        urlControlHtml += `<optgroup label="🔁 ${escapeHtml(magicContext.tableLabel)}">`;
+        for (const [mlVal, mlLbl] of loopEntries) {
+          urlControlHtml += `<option value="${escapeHtml(mlVal)}" ${cfg.url === mlVal ? "selected" : ""}>${escapeHtml(mlLbl)}</option>`;
+        }
+        urlControlHtml += `</optgroup>`;
+      }
+      if (globalEntries.length > 0) {
+        urlControlHtml += `<optgroup label="📄 Aktuelle Seite">`;
+        for (const [mlVal, mlLbl] of globalEntries) {
+          urlControlHtml += `<option value="${escapeHtml(mlVal)}" ${cfg.url === mlVal ? "selected" : ""}>${escapeHtml(mlLbl)}</option>`;
+        }
+        urlControlHtml += `</optgroup>`;
+      }
+      urlControlHtml += `</select>`;
+    } else {
+      urlControlHtml = `<input type="text" class="admin-input" placeholder="https://... oder /projekt/{{slug}}" value="${escapeHtml(cfg.url)}" oninput="onActionRouterFieldChange('${blockId}', '${fieldKey}', 'url', this.value)">`;
+    }
+
+    subFieldsHtml = `
+      <div class="qb-field-group">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <span class="qb-sublabel">Ziel-URL</span>
+          <button type="button" class="magic-link-btn ${activeCls}" style="color: ${btnColor};" onclick="toggleActionUrlMagicLink('${blockId}', '${fieldKey}')" title="Dynamische URL aus Datenbank binden">🔗</button>
+        </div>
+        ${urlControlHtml}
+      </div>
+
+      <label class="admin-toggle-label">
+        <input type="checkbox" class="admin-toggle-checkbox" ${cfg.newTab ? "checked" : ""} onchange="onActionRouterBoolChange('${blockId}', '${fieldKey}', 'newTab', this.checked)">
+        In neuem Tab öffnen
+      </label>
+    `;
+  } else if (cfg.mode === "popup_open") {
+    if (popups.length === 0) {
+      subFieldsHtml = `
+        <small class="magic-link-hint" style="border-left-color: var(--gold); color: rgba(223,202,155,0.9);">
+          ⚠️ Auf dieser Seite liegt noch kein PopUp. Ziehe zuerst den Container <strong>PopUp / Modal</strong> auf die Leinwand.
+        </small>
+      `;
+    } else {
+      const popupOpts = popups
+        .map(
+          (p) =>
+            `<option value="${escapeHtml(p.id)}" ${p.id === cfg.popupId ? "selected" : ""}>${escapeHtml(p.label)}</option>`,
+        )
+        .join("");
+
+      subFieldsHtml = `
+        <div class="qb-field-group">
+          <span class="qb-sublabel">Welches PopUp öffnen?</span>
+          <select class="admin-input" onchange="onActionRouterFieldChange('${blockId}', '${fieldKey}', 'popupId', this.value)">
+            ${popupOpts}
+          </select>
+        </div>
+      `;
+    }
+  } else if (cfg.mode === "popup_close") {
+    const popupOpts = popups
+      .map(
+        (p) =>
+          `<option value="${escapeHtml(p.id)}" ${p.id === cfg.popupId ? "selected" : ""}>Gezielt schließen: ${escapeHtml(p.label)}</option>`,
+      )
+      .join("");
+
+    subFieldsHtml = `
+      <div class="qb-field-group">
+        <span class="qb-sublabel">Welches PopUp schließen?</span>
+        <select class="admin-input" onchange="onActionRouterFieldChange('${blockId}', '${fieldKey}', 'popupId', this.value)">
+          <option value="" ${!cfg.popupId ? "selected" : ""}>Aktuell geöffnetes PopUp schließen (Standard)</option>
+          ${popupOpts}
+        </select>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="query-builder-card action-router-card">
+      <div class="qb-field-group">
+        <span class="qb-sublabel">Aktion bei Klick</span>
+        <select class="admin-input" onchange="onActionRouterModeChange('${blockId}', '${fieldKey}', this.value)">
+          <option value="internal" ${cfg.mode === "internal" ? "selected" : ""}>📄 Interne Seite öffnen</option>
+          <option value="external" ${cfg.mode === "external" ? "selected" : ""}>🌐 Externe / Freie URL</option>
+          <option value="popup_open" ${cfg.mode === "popup_open" ? "selected" : ""}>🪟 PopUp öffnen</option>
+          <option value="popup_close" ${cfg.mode === "popup_close" ? "selected" : ""}>✕ PopUp schließen</option>
+        </select>
+      </div>
+      ${subFieldsHtml}
+    </div>
+  `;
+}
+
+function onActionRouterModeChange(blockId, fieldKey, newMode) {
+  const data = pageBlocksData[blockId];
+  if (!data) return;
+  const cfg = normalizeActionConfig(data.content[fieldKey], data.content);
+  cfg.mode = newMode;
+
+  if (newMode === "external" && cfg.newTab === 0 && !cfg.url) {
+    cfg.newTab = 1;
+  }
+  if (newMode === "popup_open" && !cfg.popupId) {
+    const popups = getAvailablePopupsOnPage();
+    if (popups.length > 0) cfg.popupId = popups[0].id;
+  }
+  if (newMode === "popup_close") {
+    cfg.popupId = "";
+  }
+
+  data.content[fieldKey] = cfg;
+  openBlockEditor(blockId);
+  scheduleBlockPreviewUpdate(blockId);
+}
+
+function onActionRouterFieldChange(blockId, fieldKey, prop, val) {
+  const cfg = pageBlocksData[blockId]?.content?.[fieldKey];
+  if (!cfg) return;
+  cfg[prop] = val;
+  scheduleBlockPreviewUpdate(blockId);
+}
+
+function onActionRouterBoolChange(blockId, fieldKey, prop, isChecked) {
+  const cfg = pageBlocksData[blockId]?.content?.[fieldKey];
+  if (!cfg) return;
+  cfg[prop] = isChecked ? 1 : 0;
+  if (prop === "newTab") {
+    openBlockEditor(blockId);
+  }
+  scheduleBlockPreviewUpdate(blockId);
+}
+
+function toggleActionUrlMagicLink(blockId, fieldKey) {
+  const data = pageBlocksData[blockId];
+  const cfg = data?.content?.[fieldKey];
+  if (!cfg) return;
+
+  if (isMagicLinkValue(cfg.url)) {
+    cfg.url = "";
+  } else {
+    const ctx = getMagicLinkContext(blockId);
+    const loopOpts = ctx.loopOptions || {};
+    cfg.url =
+      loopOpts["{{video_url}}"]
+        ? "{{video_url}}"
+        : loopOpts["{{slug}}"]
+          ? "{{slug}}"
+          : pickDefaultMagicLink(ctx, "url", "url");
+  }
+
+  openBlockEditor(blockId);
+  scheduleBlockPreviewUpdate(blockId);
+}
+
+// ==========================================
 // EIGENSCHAFTS-PANEL & FORMULAR-GENERATOR
 // ==========================================
 
@@ -1087,7 +1450,7 @@ function autoSaveBlockData(blockId) {
   if (data.schema.content) {
     for (const [key, typeDef] of Object.entries(data.schema.content)) {
       const type = typeof typeDef === "object" ? typeDef.type : typeDef;
-      if (type === "queryBuilder") continue;
+      if (type === "queryBuilder" || type === "actionRouter") continue;
 
       const inputEl = document.getElementById(`input_content_${key}`);
       if (inputEl) {
@@ -1114,6 +1477,9 @@ function autoSaveBlockData(blockId) {
   if (data.type === "carousel") {
     syncCarouselEditorShell(blockId);
   } else {
+    if (data.type === "popup") {
+      refreshBlockOverlayTitle(blockId);
+    }
     const dropzone = document.getElementById(`dropzone_${blockId}`);
     if (dropzone) {
       dropzone.className = "editor-dropzone " + data.classes.join(" ");
@@ -1252,6 +1618,9 @@ function openBlockEditor(blockId) {
         switch (type) {
           case "queryBuilder":
             formFields += renderQueryBuilderHtml(blockId, key);
+            break;
+          case "actionRouter":
+            formFields += renderActionRouterHtml(blockId, key, magicContext);
             break;
           case "text":
           case "url":
@@ -1598,16 +1967,22 @@ function renderTree(nodes, targetContainer) {
     const isContainer = CONTAINER_TYPES.includes(blockType);
 
     const wrapper = document.createElement("div");
-    wrapper.className = `editor-block-wrapper ${isContainer ? "is-container" : "is-atom"}${blockType === "queryLoop" ? " is-query-loop" : ""}${blockType === "carousel" ? " is-carousel" : ""}`;
+    wrapper.className = `editor-block-wrapper ${isContainer ? "is-container" : "is-atom"}${blockType === "queryLoop" ? " is-query-loop" : ""}${blockType === "carousel" ? " is-carousel" : ""}${blockType === "popup" ? " is-popup" : ""}`;
     wrapper.id = blockId;
 
     const dropzoneHtml = isContainer
       ? renderContainerDropzonesHtml(blockId, pageBlocksData[blockId])
       : "";
 
+    const collapseBtnHtml =
+      blockType === "popup"
+        ? `<button type="button" class="admin-btn-outline admin-btn-small" onclick="togglePopupEditorCollapse('${blockId}', this)">▾ Einklappen</button>`
+        : "";
+
     wrapper.innerHTML = `
             <div class="editor-block-overlay">
                 <span>${getBlockOverlayTitle(pageBlocksData[blockId])}</span>
+                ${collapseBtnHtml}
                 <button class="admin-btn-outline admin-btn-small" onclick="openBlockEditor('${blockId}')">✎ Bearbeiten</button>
                 <button class="admin-btn-delete admin-btn-small" onclick="removeBlock('${blockId}')">✕</button>
             </div>
@@ -1652,6 +2027,9 @@ async function loadDbSchema() {
     const result = await response.json();
     if (result.success && result.schema) {
       globalDbSchema = deepFreeze(result.schema);
+      if (Array.isArray(result.pages)) {
+        globalCmsPages = deepFreeze(result.pages);
+      }
     } else {
       console.error(
         "Fehler beim Laden des DB-Schemas:",
