@@ -1,38 +1,55 @@
-const modal = document.getElementById("pageModal");
-const form = document.getElementById("pageForm");
-const titleInput = document.getElementById("pageTitle");
-const slugInput = document.getElementById("pageSlug");
+// assets/js/pages.js – Einheitliche Logik für das Seiteneinstellungs-Modal (in manage_pages.php & edit_page.php)
 
-// === AUTO-SLUG GENERATOR ===
-titleInput.addEventListener("input", function () {
-  // Generiert den Slug nur, wenn wir eine NEUE Seite anlegen
-  if (document.getElementById("pageId").value === "") {
-    let slug = this.value
-      .toLowerCase()
-      .replace(/[äÄ]/g, "ae")
-      .replace(/[öÖ]/g, "oe")
-      .replace(/[üÜ]/g, "ue")
-      .replace(/[ß]/g, "ss")
-      .replace(/[^a-z0-9\s-]/g, "") // Sonderzeichen entfernen
-      .replace(/\s+/g, "-") // Leerzeichen durch Bindestriche ersetzen
-      .replace(/-+/g, "-"); // Doppelte Bindestriche verhindern
-    slugInput.value = slug;
+(function () {
+  const modal = document.getElementById("unifiedPageModal");
+  const form = document.getElementById("unifiedPageForm");
+  const titleInput = document.getElementById("upfTitle");
+  const slugInput = document.getElementById("upfSlug");
+  const parentSelect = document.getElementById("upfParent");
+  const visibleInput = document.getElementById("upfVisible");
+  const useFramesInput = document.getElementById("upfUseFrames");
+  const pageIdInput = document.getElementById("upfPageId");
+  const modalTitleEl = document.getElementById("unifiedPageModalTitle");
+  const saveBtn = document.getElementById("upfSaveBtn");
+
+  // Auto-Slug-Generator beim Anlegen einer neuen Seite
+  if (titleInput && slugInput && pageIdInput) {
+    titleInput.addEventListener("input", function () {
+      if (pageIdInput.value === "") {
+        const slug = this.value
+          .toLowerCase()
+          .replace(/[äÄ]/g, "ae")
+          .replace(/[öÖ]/g, "oe")
+          .replace(/[üÜ]/g, "ue")
+          .replace(/[ß]/g, "ss")
+          .replace(/[^a-z0-9\s-]/g, "")
+          .trim()
+          .replace(/\s+/g, "-")
+          .replace(/-+/g, "-");
+        slugInput.value = slug;
+      }
+    });
   }
-});
 
-async function openPageModal(id) {
-  form.reset();
-  document.getElementById("pageModalTitle").innerText =
-    id === "new" ? "Neue Seite" : "Lade...";
+  // Klick auf abgedunkelten Modal-Hintergrund schließt das Modal
+  if (modal) {
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) {
+        closeUnifiedPageModal();
+      }
+    });
+  }
 
-  // UI Failsafe: Zuerst alle Optionen im Dropdown wieder einblenden
-  const parentSelect = document.getElementById("pageParent");
-  Array.from(parentSelect.options).forEach((opt) => {
-    opt.disabled = false;
-    opt.style.display = "block";
-  });
+  function resetParentOptions() {
+    if (!parentSelect) return;
+    Array.from(parentSelect.options).forEach((opt) => {
+      opt.disabled = false;
+      opt.style.display = "block";
+    });
+  }
 
   function disableDescendants(parentId) {
+    if (!parentSelect) return;
     Array.from(parentSelect.options).forEach((opt) => {
       if (opt.getAttribute("data-parent") == parentId) {
         opt.disabled = true;
@@ -42,90 +59,86 @@ async function openPageModal(id) {
     });
   }
 
-  if (id === "new") {
-    document.getElementById("pageId").value = "";
-    document.getElementById("pageParent").value = "";
-    modal.classList.add("active");
-  } else {
-    modal.classList.add("active");
+  window.openUnifiedPageModal = async function (id) {
+    if (!modal || !form) return;
+    form.reset();
+    resetParentOptions();
 
-    // UI Failsafe: Eigene Seite ausblenden
-    const selfOption = document.querySelector(
-      `#pageParent option[value="${id}"]`,
-    );
-    if (selfOption) {
-      selfOption.disabled = true;
-      selfOption.style.display = "none";
+    if (id === "new") {
+      pageIdInput.value = "";
+      parentSelect.value = "";
+      visibleInput.checked = false;
+      useFramesInput.checked = false;
+      modalTitleEl.innerText = "Neue Seite anlegen";
+      saveBtn.innerText = "Seite anlegen";
+      modal.classList.add("active");
+      setTimeout(() => titleInput && titleInput.focus(), 50);
+      return;
     }
 
-    // UI Failsafe: Alle Unterseiten (Descendants) ausblenden, um zirkuläre Referenzen zu verhindern
+    modalTitleEl.innerText = "Lade Einstellungen…";
+    saveBtn.innerText = "Einstellungen speichern";
+    modal.classList.add("active");
+
+    // Eigene Seite & Nachfahren im Eltern-Dropdown ausblenden (Schutz vor Endlosschleifen)
+    const selfOpt = parentSelect.querySelector(`option[value="${id}"]`);
+    if (selfOpt) {
+      selfOpt.disabled = true;
+      selfOpt.style.display = "none";
+    }
     disableDescendants(id);
 
     try {
       const res = await fetch(`manage_pages.php?action=get_page&id=${id}`);
       const json = await res.json();
-      if (json.success) {
-        document.getElementById("pageParent").value = json.data.parent_id || "";
-        document.getElementById("pageModalTitle").innerText =
-          "Seiteneinstellungen";
-        document.getElementById("pageId").value = json.data.id;
-        titleInput.value = json.data.title;
-        slugInput.value = json.data.slug;
-        document.getElementById("pageVisible").checked =
-          json.data.is_visible == 1;
+      if (json.success && json.data) {
+        const d = json.data;
+        let settings = {};
+        try {
+          settings = d.settings_json ? JSON.parse(d.settings_json) : {};
+        } catch (e) {
+          settings = {};
+        }
+
+        modalTitleEl.innerText = "Seiteneinstellungen";
+        pageIdInput.value = d.id;
+        titleInput.value = d.title || "";
+        slugInput.value = d.slug || "";
+        parentSelect.value = d.parent_id || "";
+        visibleInput.checked = Number(d.is_visible) === 1;
+        useFramesInput.checked = Number(settings.use_frames) === 1;
       } else {
-        alert("Fehler beim Laden");
-        closePageModal();
+        alert("Fehler beim Laden der Seiteneinstellungen.");
+        closeUnifiedPageModal();
       }
     } catch (e) {
       console.error(e);
-      closePageModal();
+      closeUnifiedPageModal();
     }
-  }
-}
+  };
 
-function closePageModal() {
-  modal.classList.remove("active");
-}
+  window.closeUnifiedPageModal = function () {
+    if (modal) modal.classList.remove("active");
+  };
 
-async function savePage() {
-  const btn = document.getElementById("savePageBtn");
-  btn.innerText = "Speichert...";
-  btn.disabled = true;
-
-  const formData = new FormData(form);
-  formData.append("action", "save_page");
-
-  try {
-    const res = await fetch("manage_pages.php", {
-      method: "POST",
-      body: formData,
-    });
-    const json = await res.json();
-
-    if (json.success) {
-      location.reload();
-    } else {
-      alert(json.message);
-      btn.innerText = "Speichern";
-      btn.disabled = false;
+  // Alias-Namen für Rückwärtskompatibilität
+  window.openPageModal = window.openUnifiedPageModal;
+  window.closePageModal = window.closeUnifiedPageModal;
+  window.openPageSettingsModal = function () {
+    if (typeof PAGE_ID !== "undefined" && PAGE_ID > 0) {
+      window.openUnifiedPageModal(PAGE_ID);
     }
-  } catch (e) {
-    alert("Kritischer Fehler beim Speichern.");
-    btn.innerText = "Speichern";
-    btn.disabled = false;
-  }
-}
+  };
+  window.closePageSettingsModal = window.closeUnifiedPageModal;
 
-async function deletePage(id) {
-  if (
-    confirm(
-      "Seite wirklich löschen? Alle Inhaltsblöcke dieser Seite werden unwiderruflich entfernt.",
-    )
-  ) {
-    const formData = new FormData();
-    formData.append("action", "delete_page");
-    formData.append("id", id);
+  window.saveUnifiedPageSettings = async function () {
+    if (!form || !saveBtn) return;
+    const oldBtnText = saveBtn.innerText;
+    saveBtn.innerText = "Speichert…";
+    saveBtn.disabled = true;
+
+    const formData = new FormData(form);
+    formData.append("action", "save_page");
 
     try {
       const res = await fetch("manage_pages.php", {
@@ -133,9 +146,63 @@ async function deletePage(id) {
         body: formData,
       });
       const json = await res.json();
-      if (json.success) location.reload();
+
+      if (json.success) {
+        // Befinden wir uns im Page Builder (edit_page.php)? Dann ohne Reload live aktualisieren!
+        if (typeof PAGE_ID !== "undefined" && PAGE_ID > 0) {
+          const topTitle = document.getElementById("topbarPageTitleText");
+          const topSlug = document.getElementById("topbarPageSlugText");
+          if (topTitle && json.page?.title) topTitle.innerText = json.page.title;
+          if (topSlug && json.page?.slug) topSlug.innerText = "/" + json.page.slug;
+
+          // Verstecktes Live-Preview-Flag synchron halten
+          const hiddenUseFrames = document.getElementById("settingUseFramesState");
+          if (hiddenUseFrames) {
+            hiddenUseFrames.value = useFramesInput.checked ? "1" : "0";
+          }
+
+          closeUnifiedPageModal();
+          const settingsBtn = document.getElementById("openSettingsTopBtn");
+          if (settingsBtn) {
+            const prev = settingsBtn.innerText;
+            settingsBtn.innerText = "✓ Gespeichert";
+            setTimeout(() => (settingsBtn.innerText = prev), 1800);
+          }
+        } else {
+          // In manage_pages.php: Tabellenansicht neu laden
+          location.reload();
+        }
+      } else {
+        alert(json.message || "Fehler beim Speichern.");
+      }
     } catch (e) {
-      alert("Fehler beim Löschen");
+      alert("Kritischer Fehler beim Speichern der Einstellungen.");
+    } finally {
+      saveBtn.innerText = oldBtnText;
+      saveBtn.disabled = false;
     }
-  }
-}
+  };
+
+  window.deletePage = async function (id) {
+    if (
+      confirm(
+        "Seite wirklich löschen? Alle Inhaltsblöcke dieser Seite werden unwiderruflich entfernt.",
+      )
+    ) {
+      const formData = new FormData();
+      formData.append("action", "delete_page");
+      formData.append("id", id);
+
+      try {
+        const res = await fetch("manage_pages.php", {
+          method: "POST",
+          body: formData,
+        });
+        const json = await res.json();
+        if (json.success) location.reload();
+      } catch (e) {
+        alert("Fehler beim Löschen.");
+      }
+    }
+  };
+})();

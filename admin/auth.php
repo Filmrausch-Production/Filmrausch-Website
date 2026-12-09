@@ -1,6 +1,8 @@
 <?php
 // admin/auth.php
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 
 // Wenn keine gültige Login-Session existiert, rigoros zum Login zurückschicken
 if (!isset($_SESSION['admin_logged_in']) || $_SESSION['admin_logged_in'] !== true) {

@@ -20,8 +20,25 @@ if (!$page) {
     die("<div class='admin-container'><h1>Fehler</h1><p>Seite nicht gefunden.</p><a href='manage_pages.php' class='admin-btn'>Zurück</a></div>");
 }
 
-// Alle Seiten für den Schnellwechsler in der Live-Vorschau laden
-$all_cms_pages = $pdo->query("SELECT id, title, slug, is_visible FROM pages ORDER BY title ASC")->fetchAll(PDO::FETCH_ASSOC);
+// Alle Seiten laden (für das einheitliche Einstellungs-Modal & den Live-Vorschau-Seitenwechsler)
+$all_cms_pages = $pdo->query("SELECT * FROM pages ORDER BY title ASC")->fetchAll(PDO::FETCH_ASSOC);
+
+function buildEditorPageTree($elements, $parentId = null, $prefix = '')
+{
+    $branch = [];
+    foreach ($elements as $element) {
+        if ($element['parent_id'] == $parentId) {
+            $element['title_display'] = $prefix . $element['title'];
+            $branch[]                 = $element;
+            $children                 = buildEditorPageTree($elements, $element['id'], $prefix . '— ');
+            if ($children) {
+                $branch = array_merge($branch, $children);
+            }
+        }
+    }
+    return $branch;
+}
+$pages_tree_for_modal = buildEditorPageTree($all_cms_pages);
 
 $stmt = $pdo->query("SELECT * FROM components ORDER BY name ASC");
 $allComponents = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -70,10 +87,11 @@ include 'includes/admin_header.php';
 
     <div class="editor-topbar">
         <div class="topbar-left">
-            <a href="manage_pages.php" class="admin-btn-outline admin-btn-small" style="padding: 8px 14px; text-decoration: none;">← Zurück</a>
+            <a href="manage_pages.php" class="admin-btn-outline admin-btn-small">← Zurück</a>
             <h2 class="topbar-page-title">
-                <span id="topbarModeLabel">Bearbeite:</span> <?php echo htmlspecialchars($page['title']); ?>
-                <span class="topbar-slug">/<?php echo htmlspecialchars($page['slug']); ?></span>
+                <span id="topbarModeLabel">Bearbeite:</span>
+                <span id="topbarPageTitleText"><?php echo htmlspecialchars($page['title']); ?></span>
+                <span class="topbar-slug" id="topbarPageSlugText">/<?php echo htmlspecialchars($page['slug']); ?></span>
             </h2>
         </div>
 
@@ -111,8 +129,8 @@ include 'includes/admin_header.php';
         </div>
 
         <div class="topbar-right" id="editorActionButtons">
-            <button class="admin-btn-outline" onclick="openPageSettingsModal()">⚙️ Seiteneinstellungen</button>
-            <button class="admin-btn" id="savePageContentBtn" onclick="savePageBlocks()">Seite speichern</button>
+            <button type="button" class="admin-btn-outline" id="openSettingsTopBtn" onclick="openUnifiedPageModal(PAGE_ID)">⚙️ Seiteneinstellungen</button>
+            <button type="button" class="admin-btn" id="savePageContentBtn" onclick="savePageBlocks()">Seite speichern</button>
         </div>
     </div>
 
@@ -135,7 +153,7 @@ include 'includes/admin_header.php';
             <!-- VIEW 1: BAUSTEINE AUSWÄHLEN -->
             <div id="panelViewComponents" style="display: flex; flex-direction: column; height: 100%;">
                 <div class="properties-header">
-                    <h3 style="margin: 0; color: var(--gold); font-size: 1.1rem;">Bausteine</h3>
+                    <h3 style="margin: 0; color: var(--gold); font-size: 1.05rem;">Bausteine</h3>
                 </div>
                 <div class="properties-body" id="componentsList">
                     <div class="category-header">Layout &amp; Container</div>
@@ -154,8 +172,8 @@ include 'includes/admin_header.php';
             <!-- VIEW 2: BLOCK BEARBEITEN -->
             <div id="panelViewEditor" style="display: none; flex-direction: column; height: 100%;">
                 <div class="properties-header">
-                    <h3 id="blockEditorTitle" style="margin: 0; color: var(--gold); font-size: 1.1rem;">Block-Details</h3>
-                    <button class="admin-btn-delete" style="background: transparent; color: white;" onclick="closeBlockEditor()">✕</button>
+                    <h3 id="blockEditorTitle" style="margin: 0; color: var(--gold); font-size: 1.05rem;">Block-Details</h3>
+                    <button type="button" class="modal-close-inline" onclick="closeBlockEditor()" title="Schließen">✕</button>
                 </div>
 
                 <div class="properties-body">
@@ -163,7 +181,7 @@ include 'includes/admin_header.php';
                     <div id="blockEditorFormArea"></div>
                 </div>
 
-                <div class="properties-footer" style="display: flex; flex-direction: column; gap: 10px;">
+                <div class="properties-footer" style="display: flex; flex-direction: column; gap: 8px;">
                     <button type="button" class="admin-btn" style="width: 100%;" onclick="saveBlockData()">Vorschau aktualisieren</button>
                     <button type="button" class="admin-btn-outline" style="width: 100%;" onclick="closeBlockEditor()">+ Weiteren Block</button>
                 </div>
@@ -180,6 +198,7 @@ include 'includes/admin_header.php';
     </div>
 
     <!-- Verstecktes Formular zum Übertragen des aktuellen (auch ungespeicherten) Block-Baums an preview.php -->
+    <input type="hidden" id="settingUseFramesState" value="<?php echo $use_frames; ?>">
     <form id="livePreviewPostForm" action="preview.php" method="POST" target="livePreviewFrame" style="display: none;">
         <input type="hidden" name="page_id" value="<?php echo (int)$page_id; ?>">
         <input type="hidden" name="use_frames" id="previewInputUseFrames" value="<?php echo $use_frames; ?>">
@@ -188,35 +207,16 @@ include 'includes/admin_header.php';
 
 </div>
 
-<!-- MODAL: Seiteneinstellungen -->
-<div class="admin-modal" id="pageSettingsModal">
-    <div class="modal-content modal-sm">
-        <span class="modal-close" onclick="closePageSettingsModal()">✕</span>
-        <h2 class="admin-page-title">Seiteneinstellungen</h2>
-
-        <div class="admin-form-group admin-toggle-group mt-30">
-            <label class="admin-toggle-label">
-                <input type="checkbox" id="settingUseFrames" value="1" class="admin-toggle-checkbox" <?php echo $use_frames ? 'checked' : ''; ?>>
-                <strong>Cinematic Frame-Scrolling aktivieren</strong>
-            </label>
-            <small class="form-help-text" style="display: block; margin-top: 5px; margin-left: 50px;">
-                Zwingt die Seite in das Vollbild-Scroll-Verhalten (Snapping). Ideal für die Startseite. Deaktivieren für klassische Textseiten wie Impressum oder Über uns.
-            </small>
-        </div>
-
-        <div class="form-actions-right mt-30">
-            <button type="button" class="admin-btn" onclick="savePageSettings()">Einstellungen speichern</button>
-        </div>
-    </div>
-</div>
-
-<!-- SortableJS, Media Manager und eigene Skripte einbinden -->
+<!-- EINHEITLICHES SEITENEINSTELLUNGS-MODAL -->
+<?php include 'includes/page_settings_modal.php'; ?>
 <?php include 'includes/admin_media_manager.php'; ?>
+
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
 <script>
     const PAGE_ID = <?php echo (int)$page_id; ?>;
     const START_IN_LIVE_PREVIEW = <?php echo $start_preview; ?>;
 </script>
+<script src="../assets/js/pages.js"></script>
 <script src="../assets/js/pageBuilder.js"></script>
 
 <?php include 'includes/admin_footer.php'; ?>

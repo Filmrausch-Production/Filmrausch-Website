@@ -209,8 +209,9 @@ include 'includes/admin_header.php';
     <header class="admin-header admin-header-flex">
         <div>
             <h1 class="admin-page-title">Projekt-Verwaltung (Portfolio)</h1>
-            <p class="td-muted" style="margin-top: 5px;">Hier verwaltest du deine Filme inkl. Poster, Cover, Metadaten und Szenen-Galerie.</p>
+            <p class="td-muted" style="margin-top: 6px;">Hier verwaltest du deine Filme inkl. Poster, Cover, Metadaten und Szenen-Galerie.</p>
         </div>
+        <button type="button" class="admin-btn" onclick="openModal('new')">+ Neues Projekt</button>
     </header>
 
     <div class="card mt-30">
@@ -283,7 +284,10 @@ include 'includes/admin_header.php';
                                     </span>
                                 </td>
                                 <td class="td-right actions">
-                                    <button class="admin-btn-delete" onclick="event.stopPropagation(); deleteProject(<?php echo (int)$project['id']; ?>);">Löschen</button>
+                                    <div class="table-action-group">
+                                        <button type="button" class="admin-btn-outline admin-btn-small" onclick="event.stopPropagation(); openModal(<?php echo (int)$project['id']; ?>);">Bearbeiten</button>
+                                        <button type="button" class="admin-btn-delete admin-btn-small" onclick="event.stopPropagation(); deleteProject(<?php echo (int)$project['id']; ?>);">Löschen</button>
+                                    </div>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
@@ -295,12 +299,10 @@ include 'includes/admin_header.php';
         <?php endif; ?>
     </div>
 
-    <div class="fab-button" onclick="openModal('new')">+</div>
-
     <!-- MODAL FORMULAR -->
     <div class="admin-modal" id="projectModal">
         <div class="modal-content">
-            <span class="modal-close" onclick="closeModal()">✕</span>
+            <button type="button" class="modal-close" onclick="closeModal()" aria-label="Schließen">✕</button>
             <h2 id="modalTitle" class="admin-page-title">Neues Projekt</h2>
 
             <form id="projectForm" onsubmit="event.preventDefault(); saveProject();" style="margin-top: 20px;">
@@ -442,8 +444,8 @@ include 'includes/admin_header.php';
                 </div>
 
                 <div class="form-actions-right mt-30">
-                    <button type="button" class="admin-btn admin-btn-secondary" onclick="closeModal()">Abbrechen</button>
-                    <button type="submit" class="admin-btn ml-10" id="saveBtn">Speichern</button>
+                    <button type="button" class="admin-btn-secondary" onclick="closeModal()">Abbrechen</button>
+                    <button type="submit" class="admin-btn" id="saveBtn">Speichern</button>
                 </div>
             </form>
         </div>

@@ -403,17 +403,45 @@ let isMediaEditMode = false;
 function openMediaManager(config) {
   currentMediaConfig = {
     mode: config.mode || "single",
-    onSelect: config.onSelect,
+    onSelect: config.onSelect || null,
   };
   selectedMediaIds = config.selected || [];
   isMediaEditMode = false;
   document.getElementById("mediaModalBody").classList.remove("is-editing");
-  document.getElementById("mediaToggleEditBtn").innerText =
-    "Galerie bearbeiten";
+
+  const toggleEditBtn = document.getElementById("mediaToggleEditBtn");
+  const selectBtn = document.getElementById("mediaSelectBtn");
+  if (toggleEditBtn) {
+    toggleEditBtn.style.display = "inline-flex";
+    toggleEditBtn.innerText = "Metadaten bearbeiten";
+  }
+  if (selectBtn) {
+    selectBtn.style.display = "inline-flex";
+  }
+
   document.getElementById("mediaManagerTitle").innerText =
     config.mode === "multiple"
       ? "Medienbibliothek (Mehrfachauswahl)"
       : "Bild auswählen";
+  updateMediaUI();
+  document.getElementById("mediaManagerModal").classList.add("active");
+  loadMedia();
+}
+
+function openStandaloneMediaLibrary() {
+  currentMediaConfig = { mode: "multiple", onSelect: null };
+  selectedMediaIds = [];
+  isMediaEditMode = true;
+
+  const bodyEl = document.getElementById("mediaModalBody");
+  const toggleEditBtn = document.getElementById("mediaToggleEditBtn");
+  const selectBtn = document.getElementById("mediaSelectBtn");
+  if (bodyEl) bodyEl.classList.add("is-editing");
+  if (toggleEditBtn) toggleEditBtn.style.display = "none";
+  if (selectBtn) selectBtn.style.display = "none";
+
+  document.getElementById("mediaManagerTitle").innerText =
+    "Medienbibliothek verwalten";
   updateMediaUI();
   document.getElementById("mediaManagerModal").classList.add("active");
   loadMedia();
@@ -424,8 +452,15 @@ function closeMediaManager() {
   selectedMediaIds = [];
   isMediaEditMode = false;
   document.getElementById("mediaModalBody").classList.remove("is-editing");
-  document.getElementById("mediaToggleEditBtn").innerText =
-    "Galerie bearbeiten";
+  const toggleEditBtn = document.getElementById("mediaToggleEditBtn");
+  const selectBtn = document.getElementById("mediaSelectBtn");
+  if (toggleEditBtn) {
+    toggleEditBtn.innerText = "Metadaten bearbeiten";
+    toggleEditBtn.style.display = "inline-flex";
+  }
+  if (selectBtn) {
+    selectBtn.style.display = "inline-flex";
+  }
   document.getElementById("mediaSearchInput").value = "";
   document.getElementById("mediaSortSelect").value = "newest";
   document.getElementById("mediaSelectionTools").style.display = "none";
@@ -443,7 +478,7 @@ function toggleMediaEditMode() {
     // Im Edit-Modus schalten wir immer auf Multi-Select um, damit man mehrere Bilder updaten kann
   } else {
     body.classList.remove("is-editing");
-    btn.innerText = "Galerie bearbeiten";
+    btn.innerText = "Metadaten bearbeiten";
     // Zurücksetzen der Auswahl, falls wir in einem Single-Mode waren
     if (currentMediaConfig.mode === "single" && selectedMediaIds.length > 1) {
       selectedMediaIds = [selectedMediaIds[0]];

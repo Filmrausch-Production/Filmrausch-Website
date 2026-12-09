@@ -55,10 +55,12 @@
 }
 
 .live-preview-toggle-pill {
+  box-sizing: border-box;
+  height: 36px;
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  padding: 6px 14px;
+  padding: 0 14px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(223, 202, 155, 0.28);
@@ -97,12 +99,17 @@ body.is-live-preview-mode .live-preview-toggle-text {
 
 .live-preview-select.admin-input {
   width: 260px;
-  padding: 7px 10px;
-  font-size: 0.82rem;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 0.8rem;
 }
 
 .viewport-btn-group {
+  box-sizing: border-box;
+  height: 30px;
   display: inline-flex;
+  align-items: stretch;
   background: rgba(0, 0, 0, 0.4);
   border: 1px solid rgba(223, 202, 155, 0.25);
   border-radius: 5px;
@@ -110,12 +117,15 @@ body.is-live-preview-mode .live-preview-toggle-text {
 }
 
 .viewport-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: transparent;
   color: rgba(255, 255, 255, 0.65);
   border: none;
-  padding: 7px 11px;
-  font-size: 0.8rem;
-  font-family: inherit;
+  padding: 0 11px;
+  font-size: 0.78rem;
+  font-family: var(--font-body);
   cursor: pointer;
   transition: all 0.2s ease;
 }
@@ -689,12 +699,13 @@ body.is-dragging .editor-dropzone.sortable-dragover {
 }
 
 .qb-remove-filter-btn {
+  box-sizing: border-box;
   background: rgba(231, 76, 60, 0.12);
   color: #ff7675;
   border: 1px solid rgba(231, 76, 60, 0.4);
-  border-radius: 4px;
-  width: 32px;
-  height: 34px;
+  border-radius: 5px;
+  width: 38px;
+  height: 38px;
   flex-shrink: 0;
   cursor: pointer;
   display: flex;
@@ -750,15 +761,21 @@ body.is-dragging .editor-dropzone.sortable-dragover {
 }
 
 .qb-add-filter-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 38px;
   background: rgba(223, 202, 155, 0.08);
   color: var(--gold);
   border: 1px dashed rgba(223, 202, 155, 0.6);
-  padding: 8px 12px;
-  border-radius: 4px;
+  padding: 0 12px;
+  border-radius: 5px;
   cursor: pointer;
   width: 100%;
   font-size: 0.85rem;
-  font-family: inherit;
+  font-family: var(--font-body);
+  font-weight: 500;
   transition: all 0.2s ease;
 }
 

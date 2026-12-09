@@ -2081,50 +2081,6 @@ async function initPageBuilder() {
 
 initPageBuilder();
 
-function openPageSettingsModal() {
-  document.getElementById("pageSettingsModal").classList.add("active");
-}
-
-function closePageSettingsModal() {
-  document.getElementById("pageSettingsModal").classList.remove("active");
-}
-
-async function savePageSettings() {
-  const useFrames = document.getElementById("settingUseFrames").checked ? 1 : 0;
-
-  const settings = {
-    use_frames: useFrames,
-  };
-
-  try {
-    const formData = new FormData();
-    formData.append("action", "save_settings");
-    formData.append("page_id", PAGE_ID);
-    formData.append("settings_json", JSON.stringify(settings));
-
-    const response = await fetch("manage_pages.php", {
-      method: "POST",
-      body: formData,
-    });
-    const result = await response.json();
-
-    if (result.success) {
-      closePageSettingsModal();
-
-      const btn = document.querySelector(
-        'button[onclick="openPageSettingsModal()"]',
-      );
-      const oldText = btn.innerText;
-      btn.innerText = "✓ Gespeichert";
-      setTimeout(() => (btn.innerText = oldText), 2000);
-    } else {
-      alert("Fehler: " + result.message);
-    }
-  } catch (e) {
-    alert("Kritischer Fehler beim Speichern der Einstellungen.");
-  }
-}
-
 function toggleMagicLink(blockId, key) {
   const data = pageBlocksData[blockId];
   if (!data || data.type === "queryLoop") return;
@@ -2154,12 +2110,12 @@ function submitCurrentEditorToPreviewFrame(targetName = "livePreviewFrame") {
   const form = document.getElementById("livePreviewPostForm");
   const treeInput = document.getElementById("previewInputTreeJson");
   const framesInput = document.getElementById("previewInputUseFrames");
-  const useFramesCheckbox = document.getElementById("settingUseFrames");
+  const useFramesState = document.getElementById("settingUseFramesState");
   if (!form || !treeInput || !framesInput) return;
 
   const currentTree = buildTree(canvas);
   treeInput.value = JSON.stringify(currentTree);
-  framesInput.value = useFramesCheckbox && useFramesCheckbox.checked ? "1" : "0";
+  framesInput.value = useFramesState && useFramesState.value === "1" ? "1" : "0";
 
   form.target = targetName;
   form.submit();
