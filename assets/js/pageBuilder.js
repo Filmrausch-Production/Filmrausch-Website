@@ -1885,11 +1885,27 @@ function buildTree(dropzoneElement) {
   return blocks;
 }
 
+let lastSavedTreeSnapshot = "[]";
+let isPageBuilderInitialized = false;
+
+function getCurrentTreeSnapshot() {
+  try {
+    return JSON.stringify(buildTree(canvas));
+  } catch (e) {
+    return lastSavedTreeSnapshot;
+  }
+}
+
+function isPageBuilderDirty() {
+  return isPageBuilderInitialized && getCurrentTreeSnapshot() !== lastSavedTreeSnapshot;
+}
+
 async function savePageBlocks() {
   const btn = document.getElementById("savePageContentBtn");
-  btn.innerText = "Speichert...";
+  if (btn) btn.innerText = "Speichert…";
 
   const jsonTree = buildTree(canvas);
+  const snapshotBeforeSave = JSON.stringify(jsonTree);
 
   try {
     const response = await fetch("api_blocks.php", {
@@ -1903,15 +1919,21 @@ async function savePageBlocks() {
 
     const result = await response.json();
     if (result.success) {
-      btn.innerText = "✓ Gespeichert!";
-      setTimeout(() => (btn.innerText = "Seite speichern"), 2000);
+      lastSavedTreeSnapshot = snapshotBeforeSave;
+      if (btn) {
+        btn.innerText = "✓ Gespeichert!";
+        setTimeout(() => (btn.innerText = "Seite speichern"), 2000);
+      }
+      return true;
     } else {
       alert("Fehler beim Speichern: " + result.message);
-      btn.innerText = "Seite speichern";
+      if (btn) btn.innerText = "Seite speichern";
+      return false;
     }
   } catch (e) {
     alert("Kritischer Fehler beim Speichern.");
-    btn.innerText = "Seite speichern";
+    if (btn) btn.innerText = "Seite speichern";
+    return false;
   }
 }
 
@@ -2067,6 +2089,17 @@ async function initPageBuilder() {
   ) {
     renderTree(blocksResult.data, canvas);
     canvas.classList.remove("is-empty");
+  }
+
+  // Ursprungszustand nach dem Laden als Referenz für den Ungespeicherte-Änderungen-Schutz merken
+  lastSavedTreeSnapshot = getCurrentTreeSnapshot();
+  isPageBuilderInitialized = true;
+
+  if (window.FilmrauschGuard) {
+    window.FilmrauschGuard.register("pageBuilder", {
+      isDirty: () => isPageBuilderDirty(),
+      onSave: () => savePageBlocks(),
+    });
   }
 
   // Falls die Seite direkt über den Vorschau-Button aus manage_pages.php geöffnet wurde (?preview=1)

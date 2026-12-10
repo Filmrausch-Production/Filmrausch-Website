@@ -329,6 +329,19 @@ include __DIR__ . '/includes/admin_header.php';
 <script>
 const userModal = document.getElementById('userModal');
 const deleteUserModal = document.getElementById('deleteUserModal');
+let initialUserFormState = '';
+
+function serializeUserModalForm() {
+    const form = document.getElementById('userForm');
+    if (!form) return '';
+    return new URLSearchParams(new FormData(form)).toString();
+}
+
+function isUserModalDirty() {
+    return Boolean(userModal && userModal.classList.contains('active'))
+        && initialUserFormState !== ''
+        && serializeUserModalForm() !== initialUserFormState;
+}
 
 if (userModal) {
     userModal.addEventListener('click', (e) => {
@@ -399,6 +412,7 @@ async function openUserModal(id) {
         confirmInput.required = true;
         saveBtn.innerText = 'Benutzer anlegen';
         userModal.classList.add('active');
+        initialUserFormState = serializeUserModalForm();
         setTimeout(() => document.getElementById('ufUsername')?.focus(), 50);
         return;
     }
@@ -419,18 +433,28 @@ async function openUserModal(id) {
             document.getElementById('ufUsername').value = json.data.username || '';
             document.getElementById('ufDisplayName').value = json.data.display_name || '';
             document.getElementById('ufEmail').value = json.data.email || '';
+            initialUserFormState = serializeUserModalForm();
         } else {
             alert(json.message || 'Fehler beim Laden.');
-            closeUserModal();
+            closeUserModal(true);
         }
     } catch (e) {
         alert('Fehler beim Laden der Benutzerdaten.');
-        closeUserModal();
+        closeUserModal(true);
     }
 }
 
-function closeUserModal() {
-    if (userModal) userModal.classList.remove('active');
+function closeUserModal(force = false) {
+    if (!userModal) return;
+    if (!force && isUserModalDirty() && window.FilmrauschGuard) {
+        window.FilmrauschGuard.confirmLeave({
+            message: 'Du hast ungespeicherte Änderungen an diesem Benutzerkonto. Möchtest du das Fenster wirklich schließen?',
+            onDiscard: () => closeUserModal(true),
+        });
+        return;
+    }
+    initialUserFormState = '';
+    userModal.classList.remove('active');
 }
 
 async function saveUserAccount() {
@@ -456,6 +480,8 @@ async function saveUserAccount() {
         const res = await fetch('manage_users.php', { method: 'POST', body: formData });
         const json = await res.json();
         if (json.success) {
+            initialUserFormState = '';
+            if (window.FilmrauschGuard) window.FilmrauschGuard.allowNextUnload();
             location.reload();
         } else {
             showUserError('userFormError', json.message || 'Fehler beim Speichern.');
@@ -498,6 +524,8 @@ async function confirmDeleteUser() {
         const res = await fetch('manage_users.php', { method: 'POST', body: formData });
         const json = await res.json();
         if (json.success) {
+            initialUserFormState = '';
+            if (window.FilmrauschGuard) window.FilmrauschGuard.allowNextUnload();
             location.reload();
         } else {
             showUserError('deleteUserError', json.message || 'Fehler beim Löschen.');
@@ -509,6 +537,13 @@ async function confirmDeleteUser() {
         btn.disabled = false;
     }
 }
+window.addEventListener('DOMContentLoaded', () => {
+    if (window.FilmrauschGuard && userModal) {
+        window.FilmrauschGuard.register('userModal', {
+            isDirty: () => isUserModalDirty(),
+        });
+    }
+});
 </script>
 
 <?php include __DIR__ . '/includes/admin_footer.php'; ?>

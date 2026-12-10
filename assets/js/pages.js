@@ -19,6 +19,20 @@
   const seoOgPreview = document.getElementById("upfSeoOgPreview");
   const seoOgClearBtn = document.getElementById("upfSeoOgClearBtn");
   const seoNoindexInput = document.getElementById("upfSeoNoindex");
+  let initialPageModalState = "";
+
+  function serializePageModalForm() {
+    if (!form) return "";
+    return new URLSearchParams(new FormData(form)).toString();
+  }
+
+  function isPageModalDirty() {
+    return (
+      Boolean(modal && modal.classList.contains("active")) &&
+      initialPageModalState !== "" &&
+      serializePageModalForm() !== initialPageModalState
+    );
+  }
 
   // Auto-Slug-Generator beim Anlegen einer neuen Seite
   if (titleInput && slugInput && pageIdInput) {
@@ -199,6 +213,7 @@
       saveBtn.innerText = "Seite anlegen";
       window.updateSeoSerpPreview();
       modal.classList.add("active");
+      initialPageModalState = serializePageModalForm();
       setTimeout(() => titleInput && titleInput.focus(), 50);
       return;
     }
@@ -245,18 +260,32 @@
         renderPageOgPreview(ogId, d.seo_og_image_filename || "");
 
         window.updateSeoSerpPreview();
+        initialPageModalState = serializePageModalForm();
       } else {
         alert("Fehler beim Laden der Seiteneinstellungen.");
-        closeUnifiedPageModal();
+        closeUnifiedPageModal(true);
       }
     } catch (e) {
       console.error(e);
-      closeUnifiedPageModal();
+      closeUnifiedPageModal(true);
     }
   };
 
-  window.closeUnifiedPageModal = function () {
-    if (modal) modal.classList.remove("active");
+  window.closeUnifiedPageModal = function (force = false) {
+    if (!modal) return;
+    if (!force && isPageModalDirty() && window.FilmrauschGuard) {
+      window.FilmrauschGuard.confirmLeave({
+        message:
+          "Du hast ungespeicherte Änderungen in den Seiteneinstellungen. Möchtest du sie speichern oder verwerfen?",
+        saveLabel: "Speichern & schließen",
+        onDiscard: () => window.closeUnifiedPageModal(true),
+        onSave: () => window.saveUnifiedPageSettings(),
+        onAfterSave: () => window.closeUnifiedPageModal(true),
+      });
+      return;
+    }
+    initialPageModalState = "";
+    modal.classList.remove("active");
   };
 
   // Alias-Namen für Rückwärtskompatibilität
@@ -276,7 +305,7 @@
     if (!titleInput?.value.trim() || !slugInput?.value.trim()) {
       window.switchUnifiedPageTab("general");
       form.reportValidity();
-      return;
+      return false;
     }
 
     const oldBtnText = saveBtn.innerText;
@@ -294,6 +323,7 @@
       const json = await res.json();
 
       if (json.success) {
+        initialPageModalState = "";
         // Befinden wir uns im Page Builder (edit_page.php)? Dann ohne Reload live aktualisieren!
         if (typeof PAGE_ID !== "undefined" && PAGE_ID > 0) {
           const topTitle = document.getElementById("topbarPageTitleText");
@@ -307,27 +337,41 @@
             hiddenUseFrames.value = useFramesInput.checked ? "1" : "0";
           }
 
-          closeUnifiedPageModal();
+          closeUnifiedPageModal(true);
           const settingsBtn = document.getElementById("openSettingsTopBtn");
           if (settingsBtn) {
             const prev = settingsBtn.innerText;
             settingsBtn.innerText = "✓ Gespeichert";
             setTimeout(() => (settingsBtn.innerText = prev), 1800);
           }
+          return true;
         } else {
           // In manage_pages.php: Tabellenansicht neu laden
+          if (window.FilmrauschGuard) window.FilmrauschGuard.allowNextUnload();
           location.reload();
+          return false;
         }
       } else {
         alert(json.message || "Fehler beim Speichern.");
+        return false;
       }
     } catch (e) {
       alert("Kritischer Fehler beim Speichern der Einstellungen.");
+      return false;
     } finally {
       saveBtn.innerText = oldBtnText;
       saveBtn.disabled = false;
     }
   };
+
+  window.addEventListener("DOMContentLoaded", () => {
+    if (window.FilmrauschGuard && modal) {
+      window.FilmrauschGuard.register("unifiedPageModal", {
+        isDirty: () => isPageModalDirty(),
+        onSave: () => window.saveUnifiedPageSettings(),
+      });
+    }
+  });
 
   window.deletePage = async function (id) {
     if (
