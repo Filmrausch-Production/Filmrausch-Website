@@ -57,11 +57,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_POST['action'] ?? '')
     }
 
     $userId          = !empty($_POST['user_id']) ? (int)$_POST['user_id'] : null;
-    $username        = trim((string)($_POST['username'] ?? ''));
+    $username        = trim((string)($_POST['login'] ?? $_POST['username'] ?? ''));
     $displayName     = trim((string)($_POST['display_name'] ?? ''));
     $email           = trim((string)($_POST['email'] ?? ''));
-    $newPassword     = (string)($_POST['new_password'] ?? '');
-    $confirmPassword = (string)($_POST['confirm_password'] ?? '');
+    $newPassword     = (string)($_POST['password'] ?? $_POST['new_password'] ?? '');
+    $confirmPassword = (string)($_POST['password_confirmation'] ?? $_POST['confirm_password'] ?? '');
 
     if ($err = validateAdminUsername($username)) {
         echo json_encode(['success' => false, 'message' => $err], JSON_UNESCAPED_UNICODE);
@@ -243,25 +243,25 @@ include __DIR__ . '/includes/admin_header.php';
             Passwörter werden mit Bcrypt (Cost 12) kryptographisch gehasht. Beim Ändern eines Passworts werden andere aktive Sitzungen dieses Kontos sofort beendet.
         </p>
 
-        <!-- Formular 1: Ausschließlich Zugangsdaten des neuen/bearbeiteten Kontos (Benutzername direkt vor den Passwortfeldern für HeyLogin) -->
-        <form id="userForm" onsubmit="event.preventDefault(); saveUserAccount();" autocomplete="on">
+        <!-- Formular 1: Ausschließlich Zugangsdaten des neuen/bearbeiteten Kontos (nach GitHub/HeyLogin-Vorlage) -->
+        <form id="userForm" action="manage_users.php" method="POST" onsubmit="event.preventDefault(); saveUserAccount();" autocomplete="on">
             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($admin_csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
             <input type="hidden" name="user_id" id="ufUserId" value="">
 
             <div class="admin-form-group">
                 <label class="admin-label" for="ufUsername">Benutzername *</label>
-                <input type="text" name="username" id="ufUsername" class="admin-input" autocomplete="username" placeholder="z. B. shiva" minlength="3" maxlength="50" required>
+                <input type="text" name="login" id="ufUsername" class="admin-input" autocapitalize="off" autocorrect="off" autocomplete="username webauthn" placeholder="z. B. shiva" minlength="3" maxlength="50" required>
                 <small class="form-help-text">3–50 Zeichen: Buchstaben, Zahlen, Punkt, Bindestrich, Unterstrich.</small>
             </div>
 
             <div class="admin-form-row" style="margin-top: 16px;">
                 <div class="admin-form-col">
                     <label class="admin-label" for="ufNewPassword" id="ufNewPasswordLabel">Neues Passwort</label>
-                    <input type="password" name="new_password" id="ufNewPassword" class="admin-input" autocomplete="new-password" oninput="updatePasswordStrengthHint(this.value)" placeholder="Mind. 12 Zeichen">
+                    <input type="password" name="password" id="ufNewPassword" class="admin-input" autocomplete="new-password" oninput="updatePasswordStrengthHint(this.value)" placeholder="Mind. 12 Zeichen">
                 </div>
                 <div class="admin-form-col">
                     <label class="admin-label" for="ufConfirmPassword">Passwort wiederholen</label>
-                    <input type="password" name="confirm_password" id="ufConfirmPassword" class="admin-input" autocomplete="new-password" placeholder="Zur Sicherheit wiederholen">
+                    <input type="password" name="password_confirmation" id="ufConfirmPassword" class="admin-input" autocomplete="new-password" placeholder="Zur Sicherheit wiederholen">
                 </div>
             </div>
             <small id="ufPasswordHint" class="form-help-text" style="margin-top: -8px; margin-bottom: 18px;">
@@ -278,12 +278,11 @@ include __DIR__ . '/includes/admin_header.php';
                     <input type="email" name="email" id="ufEmail" class="admin-input" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="name@filmrausch-production.com" maxlength="150">
                 </div>
             </div>
+            <button type="submit" style="display: none;" tabindex="-1" aria-hidden="true"></button>
         </form>
 
-        <!-- Formular 2: Getrennte Sicherheitsbestätigung mit eigenem Admin-Passwort, damit Passwortmanager die neuen Zugangsdaten oben sauber trennen -->
+        <!-- Formular 2: Getrennte Sicherheitsbestätigung mit eigenem Admin-Passwort (ohne zweites username-Feld im Modal) -->
         <form id="userAuthConfirmForm" onsubmit="event.preventDefault(); saveUserAccount();" autocomplete="on">
-            <input type="text" name="admin_confirm_username" value="<?php echo htmlspecialchars((string)($_SESSION['admin_user'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" autocomplete="username" tabindex="-1" aria-hidden="true" style="position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none;">
-
             <div class="admin-toggle-group" style="margin-top: 16px;">
                 <label class="admin-label" for="ufCurrentPassword" style="color: var(--gold);">🔒 Sicherheitsbestätigung: Dein aktuelles Passwort *</label>
                 <input type="password" name="current_password" id="ufCurrentPassword" class="admin-input" autocomplete="current-password" placeholder="Dein eigenes aktuelles Admin-Passwort" required>
