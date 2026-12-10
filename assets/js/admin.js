@@ -420,6 +420,26 @@ let currentMediaConfig = { mode: "single", onSelect: null };
 let selectedMediaIds = [];
 let allMediaData = [];
 let isMediaEditMode = false;
+let initialMediaMetaState = "";
+
+function getMediaMetaState() {
+  return JSON.stringify({
+    alt: document.getElementById("mediaAltText")?.value ?? "",
+    tags: document.getElementById("mediaTags")?.value ?? "",
+    comment: document.getElementById("mediaComment")?.value ?? "",
+  });
+}
+
+function isMediaMetaDirty() {
+  const modal = document.getElementById("mediaManagerModal");
+  return (
+    Boolean(modal && modal.classList.contains("active")) &&
+    isMediaEditMode &&
+    selectedMediaIds.length > 0 &&
+    initialMediaMetaState !== "" &&
+    getMediaMetaState() !== initialMediaMetaState
+  );
+}
 
 function openMediaManager(config) {
   currentMediaConfig = {
@@ -468,7 +488,20 @@ function openStandaloneMediaLibrary() {
   loadMedia();
 }
 
-function closeMediaManager() {
+function closeMediaManager(force = false) {
+  if (!force && isMediaMetaDirty() && window.FilmrauschGuard) {
+    window.FilmrauschGuard.confirmLeave({
+      message:
+        "Du hast ungespeicherte Änderungen an den Bilddetails in der Medienbibliothek. Möchtest du sie speichern oder verwerfen?",
+      saveLabel: "Speichern & schließen",
+      onDiscard: () => closeMediaManager(true),
+      onSave: () => updateMediaDetails(),
+      onAfterSave: () => closeMediaManager(true),
+    });
+    return;
+  }
+
+  initialMediaMetaState = "";
   document.getElementById("mediaManagerModal").classList.remove("active");
   selectedMediaIds = [];
   isMediaEditMode = false;
@@ -488,7 +521,20 @@ function closeMediaManager() {
   updateMediaUI();
 }
 
-function toggleMediaEditMode() {
+function toggleMediaEditMode(force = false) {
+  if (!force && isMediaEditMode && isMediaMetaDirty() && window.FilmrauschGuard) {
+    window.FilmrauschGuard.confirmLeave({
+      message:
+        "Du hast ungespeicherte Änderungen an den Bilddetails. Möchtest du sie vor dem Beenden des Bearbeitungsmodus speichern?",
+      saveLabel: "Speichern & fortfahren",
+      onDiscard: () => toggleMediaEditMode(true),
+      onSave: () => updateMediaDetails(),
+      onAfterSave: () => toggleMediaEditMode(true),
+    });
+    return;
+  }
+
+  initialMediaMetaState = "";
   isMediaEditMode = !isMediaEditMode;
   const body = document.getElementById("mediaModalBody");
   const btn = document.getElementById("mediaToggleEditBtn");
@@ -556,7 +602,19 @@ async function uploadMediaFiles(input) {
   loadMedia();
 }
 
-function toggleMediaSelection(id) {
+function toggleMediaSelection(id, force = false) {
+  if (!force && isMediaMetaDirty() && window.FilmrauschGuard) {
+    window.FilmrauschGuard.confirmLeave({
+      message:
+        "Du hast ungespeicherte Änderungen an den Bilddetails. Wenn du jetzt die Auswahl änderst, gehen diese verloren.",
+      saveLabel: "Speichern & wechseln",
+      onDiscard: () => toggleMediaSelection(id, true),
+      onSave: () => updateMediaDetails(),
+      onAfterSave: () => toggleMediaSelection(id, true),
+    });
+    return;
+  }
+
   // Wenn wir nicht bearbeiten und im Single-Mode sind, wird getauscht. Sonst addiert.
   if (!isMediaEditMode && currentMediaConfig.mode === "single") {
     if (selectedMediaIds.includes(id)) {
@@ -611,7 +669,7 @@ function updateMediaUI() {
 
   // 3. Sidebar (Nur im Edit-Modus relevant)
   if (!isMediaEditMode || selectedMediaIds.length === 0) {
-    // Sidebar Inhalt verstecken/leeren, CSS kümmert sich um das generelle display:none
+    initialMediaMetaState = "";
     return;
   }
 
@@ -646,6 +704,7 @@ function updateMediaUI() {
   const mediaTagsInput = document.getElementById("mediaTags");
   if (mediaTagsInput) mediaTagsInput.value = sharedTags ?? "";
   document.getElementById("mediaComment").value = sharedComment ?? "";
+  initialMediaMetaState = getMediaMetaState();
 
   if (isMulti) {
     document.getElementById("mediaSidebarPreview").style.display = "none";
@@ -693,14 +752,17 @@ async function updateMediaDetails() {
         if (comment !== "...") m.comment = comment;
       }
     });
+    initialMediaMetaState = getMediaMetaState();
     btn.innerText = "✓ Gespeichert!";
     setTimeout(() => (btn.innerText = "Details speichern"), 2000);
 
     // Grid neu laden, damit die Hover-Infos aktualisiert werden
     loadMedia();
+    return true;
   } catch (e) {
     alert("Fehler beim Speichern.");
     btn.innerText = "Details speichern";
+    return false;
   }
 }
 
@@ -1126,6 +1188,18 @@ async function toggleProjectStatus(id, field, element) {
         contentForm.submit();
         return false;
       },
+    });
+  }
+
+  // 2b. Medienbibliothek-Modal (Metadaten-Sidebar) automatisch überwachen
+  const mediaModalEl = document.getElementById("mediaManagerModal");
+  if (mediaModalEl) {
+    mediaModalEl.addEventListener("click", (e) => {
+      if (e.target === mediaModalEl) closeMediaManager();
+    });
+    window.FilmrauschGuard.register("mediaManagerModal", {
+      isDirty: () => isMediaMetaDirty(),
+      onSave: () => updateMediaDetails(),
     });
   }
 
