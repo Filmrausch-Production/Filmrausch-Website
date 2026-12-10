@@ -258,8 +258,25 @@ async function openModal(id) {
   }
 }
 
-function closeModal() {
-  document.getElementById("projectModal").classList.remove("active");
+function closeModal(force = false) {
+  const modal = document.getElementById("projectModal");
+  if (!modal) return;
+  if (!force && modal.classList.contains("active") && typeof getFormState === "function") {
+    const isDirty = initialFormState !== "" && getFormState() !== initialFormState;
+    if (isDirty && window.FilmrauschGuard) {
+      window.FilmrauschGuard.confirmLeave({
+        message: "Du hast ungespeicherte Änderungen an diesem Projekt. Möchtest du sie speichern oder verwerfen?",
+        onDiscard: () => closeModal(true),
+        onSave: async () => {
+          await saveProject();
+          return false; // saveProject lädt bei Erfolg selbst neu
+        },
+      });
+      return;
+    }
+  }
+  initialFormState = "";
+  modal.classList.remove("active");
 }
 
 // === UX: EINZELFELD-AKTIVIERUNG ===
@@ -333,6 +350,8 @@ async function saveProject() {
     const result = await response.json();
 
     if (result.success) {
+      initialFormState = "";
+      if (window.FilmrauschGuard) window.FilmrauschGuard.allowNextUnload();
       location.reload();
     } else {
       alert("Fehler: " + result.message);
@@ -930,3 +949,234 @@ async function toggleProjectStatus(id, field, element) {
         element.style.opacity = '1';
     }
 }
+
+// =========================================================================
+// GLOBALER SCHUTZ VOR DATENVERLUST BEI UNGESPEICHERTEN ÄNDERUNGEN
+// =========================================================================
+(function () {
+  const dirtySources = new Map();
+  let pendingAction = null;
+  let bypassBeforeUnload = false;
+
+  function isAnySourceDirty() {
+    for (const src of dirtySources.values()) {
+      try {
+        if (typeof src.isDirty === "function" && src.isDirty()) {
+          return true;
+        }
+      } catch (e) {}
+    }
+    return false;
+  }
+
+  function findFirstDirtySaveHandler() {
+    for (const src of dirtySources.values()) {
+      try {
+        if (typeof src.isDirty === "function" && src.isDirty() && typeof src.onSave === "function") {
+          return src.onSave;
+        }
+      } catch (e) {}
+    }
+    return null;
+  }
+
+  function openUnsavedModal(options) {
+    const modal = document.getElementById("unsavedChangesModal");
+    const msgEl = document.getElementById("unsavedModalMessage");
+    const saveBtn = document.getElementById("unsavedSaveBtn");
+    if (!modal) {
+      if (confirm(options.message || "Du hast ungespeicherte Änderungen. Trotzdem fortfahren?")) {
+        if (typeof options.onDiscard === "function") options.onDiscard();
+      }
+      return;
+    }
+
+    pendingAction = {
+      onDiscard: options.onDiscard || null,
+      onSave: options.onSave || null,
+      onAfterSave: options.onAfterSave || options.onDiscard || null,
+    };
+
+    if (msgEl) {
+      msgEl.innerText =
+        options.message ||
+        "Du hast ungespeicherte Änderungen vorgenommen. Wenn du jetzt fortfährst, gehen diese Änderungen verloren.";
+    }
+    if (saveBtn) {
+      saveBtn.style.display = typeof pendingAction.onSave === "function" ? "inline-flex" : "none";
+      saveBtn.disabled = false;
+      saveBtn.innerText = options.saveLabel || "Speichern & fortfahren";
+    }
+
+    modal.classList.add("active");
+  }
+
+  function closeUnsavedModal() {
+    const modal = document.getElementById("unsavedChangesModal");
+    if (modal) modal.classList.remove("active");
+    pendingAction = null;
+  }
+
+  window.FilmrauschGuard = {
+    register(name, config) {
+      if (!name || !config) return;
+      dirtySources.set(name, config);
+    },
+    unregister(name) {
+      dirtySources.delete(name);
+    },
+    isDirty() {
+      return isAnySourceDirty();
+    },
+    allowNextUnload() {
+      bypassBeforeUnload = true;
+      setTimeout(() => {
+        bypassBeforeUnload = false;
+      }, 2000);
+    },
+    confirmLeave(options) {
+      openUnsavedModal(options || {});
+    },
+    cancel() {
+      closeUnsavedModal();
+    },
+    discard() {
+      const action = pendingAction;
+      closeUnsavedModal();
+      if (action && typeof action.onDiscard === "function") {
+        bypassBeforeUnload = true;
+        action.onDiscard();
+        setTimeout(() => {
+          bypassBeforeUnload = false;
+        }, 500);
+      }
+    },
+    async saveAndProceed() {
+      const action = pendingAction;
+      const saveBtn = document.getElementById("unsavedSaveBtn");
+      if (!action || typeof action.onSave !== "function") {
+        closeUnsavedModal();
+        return;
+      }
+
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.innerText = "Speichert…";
+      }
+
+      try {
+        const ok = await action.onSave();
+        if (ok === true) {
+          closeUnsavedModal();
+          if (typeof action.onAfterSave === "function") {
+            bypassBeforeUnload = true;
+            action.onAfterSave();
+            setTimeout(() => {
+              bypassBeforeUnload = false;
+            }, 500);
+          }
+        } else {
+          // Falls Speichern abgebrochen/fehlgeschlagen ist oder selbst neu lädt
+          closeUnsavedModal();
+        }
+      } catch (e) {
+        console.error("Save-and-proceed error:", e);
+        closeUnsavedModal();
+      }
+    },
+  };
+
+  // 1. Projekt-Modal automatisch registrieren (falls auf manage_projects.php vorhanden)
+  const projModalEl = document.getElementById("projectModal");
+  if (projModalEl) {
+    projModalEl.addEventListener("click", (e) => {
+      if (e.target === projModalEl) closeModal();
+    });
+    window.FilmrauschGuard.register("projectModal", {
+      isDirty: () =>
+        projModalEl.classList.contains("active") &&
+        initialFormState !== "" &&
+        typeof getFormState === "function" &&
+        getFormState() !== initialFormState,
+      onSave: async () => {
+        await saveProject();
+        return false;
+      },
+    });
+  }
+
+  // 2. Globale Texte Formular (manage_content.php) automatisch überwachen
+  const contentForm = document.querySelector('form[action="manage_content.php"]');
+  if (contentForm) {
+    const serializeContentForm = () =>
+      new URLSearchParams(new FormData(contentForm)).toString();
+    let initialContentState = serializeContentForm();
+    let isSubmittingContent = false;
+
+    contentForm.addEventListener("submit", () => {
+      isSubmittingContent = true;
+      window.FilmrauschGuard.allowNextUnload();
+    });
+
+    window.FilmrauschGuard.register("manageContentForm", {
+      isDirty: () => !isSubmittingContent && serializeContentForm() !== initialContentState,
+      onSave: async () => {
+        isSubmittingContent = true;
+        window.FilmrauschGuard.allowNextUnload();
+        contentForm.submit();
+        return false;
+      },
+    });
+  }
+
+  // 3. Alle internen Navigations-Links (<a href="...">) im Backend abfangen
+  document.addEventListener(
+    "click",
+    (e) => {
+      const link = e.target.closest("a[href]");
+      if (!link) return;
+
+      // Externe / Neuer-Tab / Anker- / JS-Links ignorieren
+      if (
+        link.target === "_blank" ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.shiftKey ||
+        e.altKey
+      ) {
+        return;
+      }
+      const href = (link.getAttribute("href") || "").trim();
+      if (!href || href.startsWith("#") || href.startsWith("javascript:")) {
+        return;
+      }
+
+      if (window.FilmrauschGuard.isDirty()) {
+        e.preventDefault();
+        e.stopPropagation();
+        const saveHandler = findFirstDirtySaveHandler();
+        openUnsavedModal({
+          message:
+            "Du hast ungespeicherte Änderungen. Wenn du diese Seite jetzt verlässt, gehen deine Änderungen verloren.",
+          onDiscard: () => {
+            window.location.href = link.href;
+          },
+          onSave: saveHandler,
+          onAfterSave: () => {
+            window.location.href = link.href;
+          },
+        });
+      }
+    },
+    true,
+  );
+
+  // 4. Browser-Sicherheitsnetz bei Tab-Schließen / Neuladen (F5) / Zurück-Button
+  window.addEventListener("beforeunload", (e) => {
+    if (bypassBeforeUnload) return;
+    if (window.FilmrauschGuard.isDirty()) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+  });
+})();

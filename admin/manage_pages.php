@@ -2,6 +2,7 @@
 // admin/manage_pages.php
 
 require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/helpers.php';
 require_once __DIR__ . '/auth.php';
 
 /** @var PDO|null $pdo */
@@ -31,11 +32,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action']) && $_GET['act
     $stmt = $pdo->prepare("SELECT * FROM pages WHERE id = ?");
     $stmt->execute([(int)($_GET['id'] ?? 0)]);
     $page = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    if ($page) {
+        $settingsArr = !empty($page['settings_json']) ? (json_decode((string)$page['settings_json'], true) ?: []) : [];
+        $ogImageId   = isset($settingsArr['seo']['og_image_id']) ? (int)$settingsArr['seo']['og_image_id'] : 0;
+        $ogFile      = '';
+        if ($ogImageId > 0) {
+            $ogMedia = get_media($pdo, $ogImageId);
+            if ($ogMedia && !empty($ogMedia['filename'])) {
+                $ogFile = (string)$ogMedia['filename'];
+            }
+        }
+        $page['seo_og_image_filename'] = $ogFile;
+    }
+
     echo json_encode($page ? ['success' => true, 'data' => $page] : ['success' => false, 'message' => 'Nicht gefunden'], JSON_UNESCAPED_UNICODE);
     exit;
 }
 
-// === AJAX HANDLER: SEITE EINHEITLICH SPEICHERN (POST – Grunddaten + Darstellungs-Settings) ===
+// === AJAX HANDLER: SEITE EINHEITLICH SPEICHERN (POST – Grunddaten + Darstellungs- & SEO-Settings) ===
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'save_page') {
     header('Content-Type: application/json; charset=utf-8');
     $title      = trim($_POST['title'] ?? '');
@@ -44,6 +59,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     $use_frames = isset($_POST['use_frames']) ? 1 : 0;
     $parent_id  = !empty($_POST['parent_id']) ? (int)$_POST['parent_id'] : null;
     $page_id    = !empty($_POST['page_id']) ? (int)$_POST['page_id'] : null;
+
+    // SEO- & OpenGraph-Metadaten (Phase 5)
+    $seoMetaTitle = truncate_text(trim((string)($_POST['seo_meta_title'] ?? '')), 120, '');
+    $seoMetaDesc  = truncate_text(trim((string)($_POST['seo_meta_description'] ?? '')), 320, '');
+    $seoOgImageId = (!empty($_POST['seo_og_image_id']) && is_numeric($_POST['seo_og_image_id']) && (int)$_POST['seo_og_image_id'] > 0)
+        ? (int)$_POST['seo_og_image_id']
+        : null;
+    $seoNoindex   = isset($_POST['seo_noindex']) ? 1 : 0;
+
+    $seoPayload = [
+        'meta_title'       => $seoMetaTitle,
+        'meta_description' => $seoMetaDesc,
+        'og_image_id'      => $seoOgImageId,
+        'noindex'          => $seoNoindex,
+    ];
 
     if ($title === '' || $slug === '') {
         echo json_encode(['success' => false, 'message' => 'Bitte Titel und URL-Slug ausfüllen.']);
@@ -82,13 +112,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $existingRaw  = $existingStmt->fetchColumn();
             $settingsArr  = $existingRaw ? (json_decode($existingRaw, true) ?: []) : [];
             $settingsArr['use_frames'] = $use_frames;
+            $settingsArr['seo']        = $seoPayload;
             $settingsJson = json_encode($settingsArr, JSON_UNESCAPED_UNICODE);
 
             $stmt = $pdo->prepare("UPDATE pages SET title = ?, slug = ?, is_visible = ?, parent_id = ?, settings_json = ? WHERE id = ?");
             $stmt->execute([$title, $slug, $is_visible, $parent_id, $settingsJson, $page_id]);
             $savedId = $page_id;
         } else {
-            $settingsJson = json_encode(['use_frames' => $use_frames], JSON_UNESCAPED_UNICODE);
+            $settingsJson = json_encode([
+                'use_frames' => $use_frames,
+                'seo'        => $seoPayload,
+            ], JSON_UNESCAPED_UNICODE);
             $stmt = $pdo->prepare("INSERT INTO pages (title, slug, is_visible, parent_id, settings_json) VALUES (?, ?, ?, ?, ?)");
             $stmt->execute([$title, $slug, $is_visible, $parent_id, $settingsJson]);
             $savedId = (int)$pdo->lastInsertId();
@@ -170,6 +204,7 @@ include 'includes/admin_header.php';
                             <?php
                             $pSettings  = !empty($p['settings_json']) ? json_decode($p['settings_json'], true) : [];
                             $pUseFrames = !empty($pSettings['use_frames']);
+                            $pNoindex   = !empty($pSettings['seo']['noindex']);
                             ?>
                             <tr class="clickable-row" onclick="window.location.href='edit_page.php?id=<?php echo (int)$p['id']; ?>'">
                                 <td class="td-bold"><?php echo htmlspecialchars($p['title_display']); ?></td>
@@ -186,6 +221,9 @@ include 'includes/admin_header.php';
                                         <span class="admin-badge admin-badge-online">Online</span>
                                     <?php else: ?>
                                         <span class="admin-badge admin-badge-draft">Entwurf</span>
+                                    <?php endif; ?>
+                                    <?php if ($pNoindex): ?>
+                                        <span class="admin-badge" style="border: 1px solid rgba(255,255,255,0.2); color: rgba(255,255,255,0.6); margin-left: 4px;" title="Von Suchmaschinen ausgeschlossen (noindex)">noindex</span>
                                     <?php endif; ?>
                                 </td>
                                 <td class="actions td-right">

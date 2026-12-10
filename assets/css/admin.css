@@ -706,6 +706,101 @@ input[type="checkbox"].admin-toggle-slider:checked::before {
 .admin-modal.active {
   display: flex;
 }
+#mediaManagerModal {
+  z-index: 3000;
+}
+#unsavedChangesModal {
+  z-index: 4000;
+}
+.admin-btn.is-dirty-btn {
+  box-shadow: 0 0 0 2px rgba(223, 202, 155, 0.35);
+}
+.admin-modal-tabs {
+  display: flex;
+  gap: 6px;
+  border-bottom: 1px solid rgba(223, 202, 155, 0.16);
+  margin-bottom: 20px;
+}
+.admin-modal-tab {
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: rgba(255, 255, 255, 0.6);
+  font-family: var(--font-body);
+  font-size: 0.88rem;
+  font-weight: 500;
+  padding: 10px 16px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  margin-bottom: -1px;
+}
+.admin-modal-tab:hover {
+  color: var(--white);
+}
+.admin-modal-tab.active {
+  color: var(--gold);
+  border-bottom-color: var(--gold);
+}
+.seo-serp-preview {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(223, 202, 155, 0.16);
+  border-radius: 6px;
+  padding: 14px 16px;
+  margin-bottom: 18px;
+}
+.seo-serp-label {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  color: rgba(255, 255, 255, 0.4);
+  margin-bottom: 6px;
+}
+.seo-serp-url {
+  font-size: 0.78rem;
+  color: rgba(255, 255, 255, 0.55);
+  margin-bottom: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.seo-serp-title {
+  font-family: var(--font-heading);
+  font-size: 1.05rem;
+  color: #8ab4f8;
+  margin-bottom: 4px;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.seo-serp-desc {
+  font-size: 0.82rem;
+  color: rgba(255, 255, 255, 0.72);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.seo-label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.seo-label-row .admin-label {
+  margin-bottom: 0;
+}
+.seo-char-count {
+  font-size: 0.74rem;
+  color: rgba(255, 255, 255, 0.45);
+}
+.seo-char-count.is-good {
+  color: var(--green);
+}
+.seo-char-count.is-warn {
+  color: var(--orange);
+}
 .admin-header-flex {
   display: flex;
   justify-content: space-between;

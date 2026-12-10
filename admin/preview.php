@@ -72,10 +72,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tree_json'])) {
     }
 }
 
-// Steuert in includes/header.php die Body-Klasse 'page-home' (Frame-Scrolling) vs. 'page-sub'
+// Steuert in includes/header.php die Body-Klasse 'page-home' (Frame-Scrolling) vs. 'page-sub' sowie SEO-Tags
 $is_home             = (bool)$use_frames;
 $page_title_override = $pageContext['title'] !== '' ? $pageContext['title'] : 'Live-Vorschau';
 $base_path           = '../';
+
+$loadedSettings = (!empty($page['settings_json'])) ? (json_decode((string)$page['settings_json'], true) ?: []) : [];
+$page_seo       = (isset($loadedSettings['seo']) && is_array($loadedSettings['seo'])) ? $loadedSettings['seo'] : [];
+$page_seo['noindex']           = 1; // Backend-Vorschau niemals indexieren
+$page_seo['disable_canonical'] = true;
 
 include __DIR__ . '/../includes/header.php';
 ?>

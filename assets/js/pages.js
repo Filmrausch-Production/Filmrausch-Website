@@ -1,4 +1,4 @@
-// assets/js/pages.js – Einheitliche Logik für das Seiteneinstellungs-Modal (in manage_pages.php & edit_page.php)
+// assets/js/pages.js – Einheitliche Logik für das Seiteneinstellungs-Modal (Allgemein + SEO/OpenGraph) in manage_pages.php & edit_page.php
 
 (function () {
   const modal = document.getElementById("unifiedPageModal");
@@ -11,6 +11,14 @@
   const pageIdInput = document.getElementById("upfPageId");
   const modalTitleEl = document.getElementById("unifiedPageModalTitle");
   const saveBtn = document.getElementById("upfSaveBtn");
+
+  // SEO- & OpenGraph-Felder (Phase 5)
+  const seoTitleInput = document.getElementById("upfSeoTitle");
+  const seoDescInput = document.getElementById("upfSeoDesc");
+  const seoOgIdInput = document.getElementById("upfSeoOgImageId");
+  const seoOgPreview = document.getElementById("upfSeoOgPreview");
+  const seoOgClearBtn = document.getElementById("upfSeoOgClearBtn");
+  const seoNoindexInput = document.getElementById("upfSeoNoindex");
 
   // Auto-Slug-Generator beim Anlegen einer neuen Seite
   if (titleInput && slugInput && pageIdInput) {
@@ -27,6 +35,7 @@
           .replace(/\s+/g, "-")
           .replace(/-+/g, "-");
         slugInput.value = slug;
+        window.updateSeoSerpPreview();
       }
     });
   }
@@ -59,18 +68,136 @@
     });
   }
 
+  window.switchUnifiedPageTab = function (tabName) {
+    const tabGeneral = document.getElementById("upfTabGeneral");
+    const tabSeo = document.getElementById("upfTabSeo");
+    const btnGeneral = document.getElementById("upfTabBtnGeneral");
+    const btnSeo = document.getElementById("upfTabBtnSeo");
+    if (!tabGeneral || !tabSeo) return;
+
+    const isSeo = tabName === "seo";
+    tabGeneral.style.display = isSeo ? "none" : "block";
+    tabSeo.style.display = isSeo ? "block" : "none";
+    if (btnGeneral) {
+      btnGeneral.classList.toggle("active", !isSeo);
+      btnGeneral.setAttribute("aria-selected", String(!isSeo));
+    }
+    if (btnSeo) {
+      btnSeo.classList.toggle("active", isSeo);
+      btnSeo.setAttribute("aria-selected", String(isSeo));
+    }
+    if (isSeo) {
+      window.updateSeoSerpPreview();
+    }
+  };
+
+  window.updateSeoSerpPreview = function () {
+    const serpUrl = document.getElementById("upfSerpUrl");
+    const serpTitle = document.getElementById("upfSerpTitle");
+    const serpDesc = document.getElementById("upfSerpDesc");
+    const titleCounter = document.getElementById("upfSeoTitleCount");
+    const descCounter = document.getElementById("upfSeoDescCount");
+
+    const rawTitle = (titleInput?.value || "").trim();
+    const rawSlug = (slugInput?.value || "").trim();
+    const rawMetaTitle = (seoTitleInput?.value || "").trim();
+    const rawMetaDesc = (seoDescInput?.value || "").trim();
+
+    const effectiveTitle =
+      rawMetaTitle ||
+      (rawTitle
+        ? `${rawTitle} | Filmrausch Production`
+        : "Filmrausch Production | Cinematic Storytelling");
+    const effectiveDesc =
+      rawMetaDesc ||
+      "Filmrausch Production aus Rostock – Experimental, Cinematic Storytelling für Kultur, Event, Imagefilm und Dokumentarfilm.";
+
+    if (serpUrl) {
+      serpUrl.innerText = "filmrausch-production.com/" + rawSlug;
+    }
+    if (serpTitle) {
+      serpTitle.innerText = effectiveTitle;
+    }
+    if (serpDesc) {
+      serpDesc.innerText = effectiveDesc;
+    }
+
+    if (titleCounter) {
+      const len = Array.from(rawMetaTitle).length;
+      titleCounter.innerText = `${len} / 60`;
+      titleCounter.className =
+        "seo-char-count" +
+        (len > 60 ? " is-warn" : len >= 25 ? " is-good" : "");
+    }
+    if (descCounter) {
+      const len = Array.from(rawMetaDesc).length;
+      descCounter.innerText = `${len} / 160`;
+      descCounter.className =
+        "seo-char-count" +
+        (len > 160 ? " is-warn" : len >= 100 ? " is-good" : "");
+    }
+  };
+
+  function renderPageOgPreview(mediaId, filename) {
+    if (!seoOgPreview) return;
+    if (mediaId && filename) {
+      seoOgPreview.innerHTML = `<img src="../uploads/media/${filename}" alt="OpenGraph Vorschau" loading="lazy">`;
+      if (seoOgClearBtn) seoOgClearBtn.style.display = "inline-flex";
+    } else if (mediaId) {
+      seoOgPreview.innerHTML = `<span>Bild #${mediaId}</span>`;
+      if (seoOgClearBtn) seoOgClearBtn.style.display = "inline-flex";
+    } else {
+      seoOgPreview.innerHTML = `<span>Kein Bild</span>`;
+      if (seoOgClearBtn) seoOgClearBtn.style.display = "none";
+    }
+  }
+
+  window.selectPageOgImage = function () {
+    if (typeof openMediaManager !== "function") {
+      alert("Medienbibliothek konnte nicht geladen werden.");
+      return;
+    }
+    const currentId = seoOgIdInput?.value ? parseInt(seoOgIdInput.value, 10) : 0;
+    openMediaManager({
+      mode: "single",
+      selected: currentId > 0 ? [currentId] : [],
+      onSelect: (selectedId) => {
+        const cleanId = parseInt(selectedId, 10);
+        if (seoOgIdInput) {
+          seoOgIdInput.value = !Number.isNaN(cleanId) && cleanId > 0 ? String(cleanId) : "";
+        }
+        let filename = "";
+        if (typeof allMediaData !== "undefined" && Array.isArray(allMediaData)) {
+          const item = allMediaData.find((m) => Number(m.id) === cleanId);
+          if (item && item.filename) filename = item.filename;
+        }
+        renderPageOgPreview(cleanId, filename);
+      },
+    });
+  };
+
+  window.clearPageOgImage = function () {
+    if (seoOgIdInput) seoOgIdInput.value = "";
+    renderPageOgPreview(0, "");
+  };
+
   window.openUnifiedPageModal = async function (id) {
     if (!modal || !form) return;
     form.reset();
     resetParentOptions();
+    window.switchUnifiedPageTab("general");
+    if (seoOgIdInput) seoOgIdInput.value = "";
+    renderPageOgPreview(0, "");
 
     if (id === "new") {
       pageIdInput.value = "";
       parentSelect.value = "";
       visibleInput.checked = false;
       useFramesInput.checked = false;
+      if (seoNoindexInput) seoNoindexInput.checked = false;
       modalTitleEl.innerText = "Neue Seite anlegen";
       saveBtn.innerText = "Seite anlegen";
+      window.updateSeoSerpPreview();
       modal.classList.add("active");
       setTimeout(() => titleInput && titleInput.focus(), 50);
       return;
@@ -99,6 +226,7 @@
         } catch (e) {
           settings = {};
         }
+        const seo = settings.seo && typeof settings.seo === "object" ? settings.seo : {};
 
         modalTitleEl.innerText = "Seiteneinstellungen";
         pageIdInput.value = d.id;
@@ -107,6 +235,16 @@
         parentSelect.value = d.parent_id || "";
         visibleInput.checked = Number(d.is_visible) === 1;
         useFramesInput.checked = Number(settings.use_frames) === 1;
+
+        if (seoTitleInput) seoTitleInput.value = seo.meta_title || "";
+        if (seoDescInput) seoDescInput.value = seo.meta_description || "";
+        if (seoNoindexInput) seoNoindexInput.checked = Number(seo.noindex) === 1;
+
+        const ogId = seo.og_image_id ? parseInt(seo.og_image_id, 10) : 0;
+        if (seoOgIdInput) seoOgIdInput.value = ogId > 0 ? String(ogId) : "";
+        renderPageOgPreview(ogId, d.seo_og_image_filename || "");
+
+        window.updateSeoSerpPreview();
       } else {
         alert("Fehler beim Laden der Seiteneinstellungen.");
         closeUnifiedPageModal();
@@ -133,6 +271,14 @@
 
   window.saveUnifiedPageSettings = async function () {
     if (!form || !saveBtn) return;
+
+    // Falls ein Pflichtfeld im versteckten Tab "Allgemein" ungültig ist, dorthin wechseln
+    if (!titleInput?.value.trim() || !slugInput?.value.trim()) {
+      window.switchUnifiedPageTab("general");
+      form.reportValidity();
+      return;
+    }
+
     const oldBtnText = saveBtn.innerText;
     saveBtn.innerText = "Speichert…";
     saveBtn.disabled = true;

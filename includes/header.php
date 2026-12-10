@@ -3,22 +3,107 @@
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/helpers.php';
 
+/** @var PDO|null $pdo */
+$pdoConn = (isset($pdo) && $pdo instanceof PDO)
+    ? $pdo
+    : (($GLOBALS['pdo'] ?? null) instanceof PDO ? $GLOBALS['pdo'] : null);
+
 if (!isset($base_path)) {
     $scriptPath = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '');
     $base_path  = (strpos($scriptPath, '/admin/') !== false) ? '../' : '';
 }
-$doc_title = !empty($page_title_override)
-    ? $page_title_override . ' | Filmrausch Production'
-    : 'Filmrausch Production | Cinematic Storytelling';
+
+// === PHASE 5: DYNAMISCHE SEO- & OPENGRAPH-METADATEN ===
+$seoConfig = (isset($page_seo) && is_array($page_seo)) ? $page_seo : [];
+
+$customMetaTitle = trim((string)($seoConfig['meta_title'] ?? ''));
+if ($customMetaTitle !== '') {
+    $doc_title = $customMetaTitle;
+} elseif (!empty($page_title_override)) {
+    $doc_title = trim((string)$page_title_override) . ' | Filmrausch Production';
+} else {
+    $doc_title = 'Filmrausch Production | Cinematic Storytelling';
+}
+
+$defaultMetaDesc = 'Filmrausch Production aus Rostock – Experimental, Cinematic Storytelling für Kultur, Event, Imagefilm und Dokumentarfilm.';
+$metaDescription = trim((string)($seoConfig['meta_description'] ?? ''));
+if ($metaDescription === '') {
+    $metaDescription = $defaultMetaDesc;
+}
+
+$isNoindex = !empty($seoConfig['noindex']);
+
+// Basis-Origin für absolute Canonical- & OpenGraph-URLs (WhatsApp, LinkedIn & X benötigen absolute URLs)
+$isHttps = (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off')
+    || (int)($_SERVER['SERVER_PORT'] ?? 0) === 443
+    || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
+$hostHeader = trim((string)($_SERVER['HTTP_HOST'] ?? ''));
+$siteOrigin = $hostHeader !== '' ? (($isHttps ? 'https://' : 'http://') . $hostHeader) : '';
+
+$canonicalUrl = '';
+if ($siteOrigin !== '' && empty($seoConfig['disable_canonical'])) {
+    if (!empty($seoConfig['canonical_path'])) {
+        $canonicalUrl = $siteOrigin . '/' . ltrim((string)$seoConfig['canonical_path'], '/');
+    } elseif (!empty($_SERVER['REQUEST_URI'])) {
+        $reqPath      = strtok((string)$_SERVER['REQUEST_URI'], '?') ?: '/';
+        $canonicalUrl = $siteOrigin . $reqPath;
+    }
+}
+
+// OpenGraph-Bild auflösen (Media-ID aus der Mediathek oder direkte URL)
+$ogImageUrl = '';
+$rawOgImage = $seoConfig['og_image_id'] ?? ($seoConfig['og_image_url'] ?? null);
+if (!empty($rawOgImage)) {
+    if (is_numeric($rawOgImage) && (int)$rawOgImage > 0 && $pdoConn !== null) {
+        $ogMedia = get_media($pdoConn, (int)$rawOgImage);
+        if ($ogMedia && !empty($ogMedia['filename'])) {
+            $relOgPath  = '/uploads/media/' . $ogMedia['filename'];
+            $ogImageUrl = $siteOrigin !== '' ? ($siteOrigin . $relOgPath) : $relOgPath;
+        }
+    } elseif (is_string($rawOgImage) && trim($rawOgImage) !== '') {
+        $trimmedOg  = trim($rawOgImage);
+        $ogImageUrl = preg_match('/^https?:\/\//i', $trimmedOg)
+            ? $trimmedOg
+            : ($siteOrigin !== '' ? $siteOrigin . '/' . ltrim($trimmedOg, '/') : $trimmedOg);
+    }
+}
+$twitterCardType = $ogImageUrl !== '' ? 'summary_large_image' : 'summary';
 ?>
 <!DOCTYPE html>
 <html lang="de">
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <!-- Der Titel wird später in Phase 5 dynamisch gemacht -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars($doc_title, ENT_QUOTES, 'UTF-8'); ?></title>
+    <meta name="description" content="<?php echo htmlspecialchars($metaDescription, ENT_QUOTES, 'UTF-8'); ?>">
+    <?php if ($isNoindex): ?>
+        <meta name="robots" content="noindex, nofollow">
+    <?php endif; ?>
+    <?php if ($canonicalUrl !== ''): ?>
+        <link rel="canonical" href="<?php echo htmlspecialchars($canonicalUrl, ENT_QUOTES, 'UTF-8'); ?>">
+    <?php endif; ?>
+
+    <!-- OpenGraph / Social Media Vorschau -->
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="de_DE">
+    <meta property="og:site_name" content="Filmrausch Production">
+    <meta property="og:title" content="<?php echo htmlspecialchars($doc_title, ENT_QUOTES, 'UTF-8'); ?>">
+    <meta property="og:description" content="<?php echo htmlspecialchars($metaDescription, ENT_QUOTES, 'UTF-8'); ?>">
+    <?php if ($canonicalUrl !== ''): ?>
+        <meta property="og:url" content="<?php echo htmlspecialchars($canonicalUrl, ENT_QUOTES, 'UTF-8'); ?>">
+    <?php endif; ?>
+    <?php if ($ogImageUrl !== ''): ?>
+        <meta property="og:image" content="<?php echo htmlspecialchars($ogImageUrl, ENT_QUOTES, 'UTF-8'); ?>">
+    <?php endif; ?>
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="<?php echo $twitterCardType; ?>">
+    <meta name="twitter:title" content="<?php echo htmlspecialchars($doc_title, ENT_QUOTES, 'UTF-8'); ?>">
+    <meta name="twitter:description" content="<?php echo htmlspecialchars($metaDescription, ENT_QUOTES, 'UTF-8'); ?>">
+    <?php if ($ogImageUrl !== ''): ?>
+        <meta name="twitter:image" content="<?php echo htmlspecialchars($ogImageUrl, ENT_QUOTES, 'UTF-8'); ?>">
+    <?php endif; ?>
 
     <!-- Favicon -->
     <link rel="icon" href="<?php echo $base_path; ?>assets/img/system/Filmrausch Icon Rund.svg" type="image/svg+xml">
