@@ -62,7 +62,7 @@ function interpolateBlockContent(
         }
 
         $isHtmlField = ($blockType === 'text' && $key === 'html');
-        $isIdField   = in_array($key, ['media_id', 'project_id'], true);
+        $isIdField   = in_array($key, ['media_id', 'project_id', 'cover_media_id', 'bg_media_id'], true);
 
         $resolvedContent[$key] = preg_replace_callback(
             '/\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/',
@@ -103,6 +103,34 @@ function interpolateBlockContent(
     }
 
     return $resolvedContent;
+}
+
+/**
+ * Erkennt YouTube-, Vimeo- und direkte MP4/WebM-Video-URLs für den einheitlichen Filmrausch-Kino-Player.
+ */
+function parseVideoProvider(string $url): array
+{
+    $url = trim($url);
+    if ($url === '' || $url === '#') {
+        return ['provider' => 'none', 'id' => '', 'hash' => '', 'src' => ''];
+    }
+
+    // YouTube (watch?v=, youtu.be/, embed/, shorts/)
+    if (preg_match('~(?:youtube\.com/(?:watch\?v=|embed/|shorts/)|youtu\.be/)([a-zA-Z0-9_-]{11})~i', $url, $m)) {
+        return ['provider' => 'youtube', 'id' => $m[1], 'hash' => '', 'src' => $url];
+    }
+
+    // Vimeo (vimeo.com/123456789 oder vimeo.com/123456789/hash oder player.vimeo.com/video/123456789)
+    if (preg_match('~vimeo\.com/(?:video/|channels/[^/]+/|groups/[^/]+/videos/)?(\d+)(?:/([a-zA-Z0-9]+))?~i', $url, $m)) {
+        $hash = $m[2] ?? '';
+        if ($hash === '' && preg_match('~[?&]h=([a-zA-Z0-9]+)~', $url, $hm)) {
+            $hash = $hm[1];
+        }
+        return ['provider' => 'vimeo', 'id' => $m[1], 'hash' => $hash, 'src' => $url];
+    }
+
+    // Direkte Video-Datei (MP4 / WebM / MOV / OGG)
+    return ['provider' => 'mp4', 'id' => '', 'hash' => '', 'src' => $url];
 }
 
 /**
@@ -307,7 +335,23 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
         // CONTAINER (Layout-Blöcke)
         // ==========================================
         case 'section':
-            $html .= '<section' . $classString . '>';
+            $secClasses = $safeClasses;
+            $secStyle   = '';
+            $bgMediaId  = $content['bg_media_id'] ?? null;
+            if (!empty($bgMediaId) && is_numeric($bgMediaId) && $pdoConn !== null) {
+                $bgMedia = get_media($pdoConn, (int)$bgMediaId);
+                if ($bgMedia && !empty($bgMedia['filename'])) {
+                    $bgUrl        = htmlspecialchars('/uploads/media/' . $bgMedia['filename'], ENT_QUOTES, 'UTF-8');
+                    $secClasses[] = 'has-bg-image';
+                    $bgOverlay    = trim((string)($content['bg_overlay'] ?? ''));
+                    if (in_array($bgOverlay, ['overlay-soft', 'overlay-medium', 'overlay-dark'], true)) {
+                        $secClasses[] = $bgOverlay;
+                    }
+                    $secStyle = ' style="--section-bg-img: url(\'' . $bgUrl . '\');"';
+                }
+            }
+            $secClassAttr = !empty($secClasses) ? ' class="' . implode(' ', $secClasses) . '"' : '';
+            $html .= '<section' . $secClassAttr . $secStyle . '>';
             foreach ($children as $child) {
                 if (is_array($child)) {
                     $html .= renderBlock($child, $current_context, $page_context, $render_options);
@@ -407,17 +451,38 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
                 $rows               = executeQueryLoop($pdoConn, $queryConfig);
                 $layoutWrapperTypes = ['flex_box', 'grid', 'section'];
 
-                // Spezialfall 1: Karussell im Query Loop -> wiederholt sowohl Slide-Vorlage als auch Begleit-Datenfeld synchron!
+                // PopUp-Vorlagen aus dem Loop separieren, damit sie niemals leere Grid-Zellen oder Karussell-Slides erzeugen
+                $visualChildren = [];
+                $popupTemplates = [];
+                foreach ($children as $ch) {
+                    if (!is_array($ch)) {
+                        continue;
+                    }
+                    if (($ch['type'] ?? '') === 'popup') {
+                        $popupTemplates[] = $ch;
+                    } else {
+                        $visualChildren[] = $ch;
+                    }
+                }
+
+                // Spezialfall 1: Karussell im Query Loop -> wiederholt Slide-Vorlage & Begleit-Datenfeld synchron
                 if (
-                    count($children) === 1
-                    && is_array($children[0])
-                    && ($children[0]['type'] ?? '') === 'carousel'
+                    count($visualChildren) === 1
+                    && ($visualChildren[0]['type'] ?? '') === 'carousel'
                 ) {
-                    $carouselNode   = $children[0];
-                    $slideTemplates = (isset($carouselNode['children']) && is_array($carouselNode['children']))
-                        ? $carouselNode['children']
-                        : [];
-                    $infoTemplates  = (isset($carouselNode['infoChildren']) && is_array($carouselNode['infoChildren']))
+                    $carouselNode   = $visualChildren[0];
+                    $slideTemplates = [];
+                    foreach ((isset($carouselNode['children']) && is_array($carouselNode['children'])) ? $carouselNode['children'] : [] as $sCh) {
+                        if (!is_array($sCh)) {
+                            continue;
+                        }
+                        if (($sCh['type'] ?? '') === 'popup') {
+                            $popupTemplates[] = $sCh;
+                        } else {
+                            $slideTemplates[] = $sCh;
+                        }
+                    }
+                    $infoTemplates = (isset($carouselNode['infoChildren']) && is_array($carouselNode['infoChildren']))
                         ? $carouselNode['infoChildren']
                         : [];
 
@@ -427,9 +492,7 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
                     foreach ($rows as $row) {
                         $slideItemHtml = '';
                         foreach ($slideTemplates as $sTpl) {
-                            if (is_array($sTpl)) {
-                                $slideItemHtml .= renderBlock($sTpl, $row, $page_context, $render_options);
-                            }
+                            $slideItemHtml .= renderBlock($sTpl, $row, $page_context, $render_options);
                         }
                         $slidesList[] = $slideItemHtml;
 
@@ -447,31 +510,43 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
                     $html .= renderCarouselComponent($carouselNode, $slidesList, $infoList, [], $page_context, $isPreview);
                 } elseif (
                     // Spezialfall 2: Grid, Flex-Box oder Section als Anordnungs-Container um alle Einträge
-                    count($children) === 1
-                    && is_array($children[0])
-                    && in_array($children[0]['type'] ?? '', $layoutWrapperTypes, true)
+                    count($visualChildren) === 1
+                    && in_array($visualChildren[0]['type'] ?? '', $layoutWrapperTypes, true)
                 ) {
-                    $wrapperNode   = $children[0];
-                    $itemTemplates = (isset($wrapperNode['children']) && is_array($wrapperNode['children']))
-                        ? $wrapperNode['children']
-                        : [];
-                    $repeatedHtml  = '';
+                    $wrapperNode   = $visualChildren[0];
+                    $itemTemplates = [];
+                    foreach ((isset($wrapperNode['children']) && is_array($wrapperNode['children'])) ? $wrapperNode['children'] : [] as $wCh) {
+                        if (!is_array($wCh)) {
+                            continue;
+                        }
+                        if (($wCh['type'] ?? '') === 'popup') {
+                            $popupTemplates[] = $wCh;
+                        } else {
+                            $itemTemplates[] = $wCh;
+                        }
+                    }
+                    $repeatedHtml = '';
 
                     foreach ($rows as $row) {
                         foreach ($itemTemplates as $tplChild) {
-                            if (is_array($tplChild)) {
-                                $repeatedHtml .= renderBlock($tplChild, $row, $page_context, $render_options);
-                            }
+                            $repeatedHtml .= renderBlock($tplChild, $row, $page_context, $render_options);
                         }
                     }
 
                     $html .= wrapInLayoutContainer($wrapperNode, $repeatedHtml);
                 } else {
                     foreach ($rows as $row) {
-                        foreach ($children as $child) {
-                            if (is_array($child)) {
-                                $html .= renderBlock($child, $row, $page_context, $render_options);
-                            }
+                        foreach ($visualChildren as $child) {
+                            $html .= renderBlock($child, $row, $page_context, $render_options);
+                        }
+                    }
+                }
+
+                // Alle gesammelten PopUp-Vorlagen sauber pro Datensatz (mit aufgelöster ID wie projekt-5) nach dem Layout rendern
+                if (!empty($popupTemplates)) {
+                    foreach ($rows as $row) {
+                        foreach ($popupTemplates as $pTpl) {
+                            $html .= renderBlock($pTpl, $row, $page_context, $render_options);
                         }
                     }
                 }
@@ -582,21 +657,155 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
             break;
 
         case 'video':
-            $video_url = htmlspecialchars((string)($content['video_url'] ?? ''), ENT_QUOTES, 'UTF-8');
-            $poster    = htmlspecialchars((string)($content['poster_url'] ?? ''), ENT_QUOTES, 'UTF-8');
-            if ($video_url !== '' && $video_url !== '#') {
-                $videoClasses = implode(' ', array_merge(['video-container'], $safeClasses));
-                $html .= '<div class="' . $videoClasses . '">';
-                $html .= '<video autoplay loop muted playsinline' . ($poster !== '' ? ' poster="' . $poster . '"' : '') . '>';
-                $html .= '<source src="' . $video_url . '" type="video/mp4">';
-                $html .= '</video></div>';
-            } elseif ($isPreview && isset($rawContent['video_url']) && is_string($rawContent['video_url']) && strpos($rawContent['video_url'], '{{') !== false) {
-                $html .= '<div style="padding: 22px; text-align: center; border: 1px dashed rgba(223,202,155,0.45); border-radius: 6px; background: rgba(223,202,155,0.04); color: var(--gold); font-size: 0.9rem;">🎞️ Dynamisches Video: <code>' . htmlspecialchars($rawContent['video_url'], ENT_QUOTES, 'UTF-8') . '</code></div>';
+            $rawVideoUrl  = trim((string)($content['video_url'] ?? ''));
+            $videoInfo    = parseVideoProvider($rawVideoUrl);
+            $videoMode    = ((string)($content['mode'] ?? 'player') === 'background') ? 'background' : 'player';
+            $showSoundBtn = !empty($content['show_sound_btn']) ? '1' : '0';
+            $videoTitle   = trim((string)($content['title'] ?? ''));
+
+            // Cover-Bild auflösen: 1. cover_media_id (Mediathek) -> 2. legacy poster_url -> 3. Auto-YouTube-Thumbnail
+            $coverUrl = '';
+            $coverId  = $content['cover_media_id'] ?? null;
+            if (!empty($coverId) && is_numeric($coverId) && $pdoConn !== null) {
+                $coverMedia = get_media($pdoConn, (int)$coverId);
+                if ($coverMedia && !empty($coverMedia['filename'])) {
+                    $coverUrl = '/uploads/media/' . $coverMedia['filename'];
+                }
+            } elseif (!empty($content['poster_url'])) {
+                $coverUrl = trim((string)$content['poster_url']);
+            }
+            if ($coverUrl === '' && $videoInfo['provider'] === 'youtube' && $videoInfo['id'] !== '') {
+                $coverUrl = 'https://i.ytimg.com/vi/' . $videoInfo['id'] . '/hqdefault.jpg';
+            }
+
+            if ($videoInfo['provider'] !== 'none') {
+                $vpClasses = array_merge(['fr-video-player', 'is-' . $videoMode], $safeClasses);
+                $posterBg  = $coverUrl !== ''
+                    ? ' style="background-image: url(\'' . htmlspecialchars($coverUrl, ENT_QUOTES, 'UTF-8') . '\');"'
+                    : '';
+                $providerLabel = strtoupper($videoInfo['provider']);
+
+                $html .= '<div class="' . implode(' ', $vpClasses) . '"'
+                    . ' data-fr-video="1"'
+                    . ' data-provider="' . htmlspecialchars($videoInfo['provider'], ENT_QUOTES, 'UTF-8') . '"'
+                    . ' data-video-id="' . htmlspecialchars($videoInfo['id'], ENT_QUOTES, 'UTF-8') . '"'
+                    . ' data-video-hash="' . htmlspecialchars($videoInfo['hash'], ENT_QUOTES, 'UTF-8') . '"'
+                    . ' data-video-src="' . htmlspecialchars($videoInfo['src'], ENT_QUOTES, 'UTF-8') . '"'
+                    . ' data-mode="' . $videoMode . '"'
+                    . ' data-show-sound="' . $showSoundBtn . '"'
+                    . ' tabindex="0">';
+
+                $html .= '<div class="fr-vp-media"></div>';
+                $html .= '<div class="fr-vp-clicklayer" aria-hidden="true"></div>';
+
+                // Poster-Overlay (Klick-to-Play im Player-Modus, oder Vorschau im Editor)
+                $html .= '<div class="fr-vp-poster"' . $posterBg . '>';
+                $html .= '<div class="fr-vp-poster-scrim"></div>';
+                if ($videoMode === 'player' || $isPreview) {
+                    $html .= '<button type="button" class="fr-vp-big-play" aria-label="Video abspielen">'
+                        . '<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>'
+                        . '</button>';
+                }
+                if ($videoTitle !== '') {
+                    $html .= '<div class="fr-vp-title">' . htmlspecialchars($videoTitle, ENT_QUOTES, 'UTF-8') . '</div>';
+                }
+                if ($isPreview) {
+                    $modeBadge = $videoMode === 'background' ? 'HINTERGRUND-LOOP' : 'KINO-PLAYER';
+                    $html .= '<div class="fr-vp-preview-badge">🎬 ' . $providerLabel . ' · ' . $modeBadge . '</div>';
+                }
+                $html .= '</div>';
+
+                // Eigene einheitliche Filmrausch-Steuerleiste (identisch für MP4, YouTube & Vimeo!)
+                if ($videoMode === 'player') {
+                    $html .= '<div class="fr-vp-controls">'
+                        . '<div class="fr-vp-progress-wrap" role="slider" aria-label="Wiedergabeposition" tabindex="0">'
+                        . '  <div class="fr-vp-progress-track">'
+                        . '    <div class="fr-vp-progress-fill"></div>'
+                        . '    <div class="fr-vp-progress-thumb"></div>'
+                        . '  </div>'
+                        . '</div>'
+                        . '<div class="fr-vp-controls-row">'
+                        . '  <div class="fr-vp-left">'
+                        . '    <button type="button" class="fr-vp-btn fr-vp-play-btn" aria-label="Abspielen / Pause">'
+                        . '      <svg class="icon-play" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>'
+                        . '      <svg class="icon-pause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>'
+                        . '    </button>'
+                        . '    <span class="fr-vp-time">00:00 / 00:00</span>'
+                        . '  </div>'
+                        . '  <div class="fr-vp-right">'
+                        . '    <div class="fr-vp-volume-wrap">'
+                        . '      <button type="button" class="fr-vp-btn fr-vp-mute-btn" aria-label="Ton an / aus">'
+                        . '        <svg class="icon-vol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>'
+                        . '        <svg class="icon-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>'
+                        . '      </button>'
+                        . '      <input type="range" class="fr-vp-volume" min="0" max="1" step="0.05" value="1" aria-label="Lautstärke">'
+                        . '    </div>'
+                        . '    <button type="button" class="fr-vp-btn fr-vp-fs-btn" aria-label="Vollbild">'
+                        . '      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>'
+                        . '    </button>'
+                        . '  </div>'
+                        . '</div>'
+                        . '</div>';
+                } elseif ($showSoundBtn === '1') {
+                    $html .= '<button type="button" class="fr-vp-bg-sound-btn">[ Sound An ]</button>';
+                }
+
+                $html .= '</div>';
+            } elseif ($isPreview) {
+                $html .= '<div style="padding: 28px; text-align: center; border: 1px dashed rgba(223,202,155,0.45); border-radius: 6px; background: rgba(223,202,155,0.04); color: var(--gold); font-size: 0.9rem;">🎬 Filmrausch Video-Player (YouTube-, Vimeo- oder MP4-URL eingeben oder per Magic Link <code>{{video_url}}</code> verbinden)</div>';
+            }
+            break;
+
+        case 'gallery':
+            $rawImages = $content['images'] ?? '';
+            $mediaIds  = [];
+            if (is_array($rawImages)) {
+                $mediaIds = $rawImages;
+            } elseif (is_string($rawImages) && trim($rawImages) !== '') {
+                $trimmed = trim($rawImages);
+                if ($trimmed[0] === '[') {
+                    $decoded = json_decode($trimmed, true);
+                    if (is_array($decoded)) {
+                        $mediaIds = $decoded;
+                    }
+                } else {
+                    $mediaIds = array_map('trim', explode(',', $trimmed));
+                }
+            }
+
+            $galleryItems = !empty($mediaIds) ? get_media_multiple($pdoConn, $mediaIds) : [];
+            if (!empty($galleryItems)) {
+                $galClasses = array_merge(['fr-gallery'], $safeClasses);
+                if (!in_array('gallery-cols-2', $galClasses, true) && !in_array('gallery-cols-3', $galClasses, true) && !in_array('gallery-cols-4', $galClasses, true)) {
+                    $galClasses[] = 'gallery-cols-3';
+                }
+                $groupId = 'gal_' . substr(md5(json_encode($mediaIds) . uniqid('', true)), 0, 8);
+                $html   .= '<div class="' . implode(' ', $galClasses) . '" data-fr-gallery="' . $groupId . '">';
+                foreach ($galleryItems as $idx => $gItem) {
+                    $src = htmlspecialchars('/uploads/media/' . $gItem['filename'], ENT_QUOTES, 'UTF-8');
+                    $alt = htmlspecialchars((string)($gItem['alt_text'] ?? ''), ENT_QUOTES, 'UTF-8');
+                    $html .= '<button type="button" class="fr-gallery-item"'
+                        . ' data-lightbox-group="' . $groupId . '"'
+                        . ' data-lightbox-index="' . (int)$idx . '"'
+                        . ' data-lightbox-src="' . $src . '"'
+                        . ' data-lightbox-alt="' . $alt . '"'
+                        . ' aria-label="Szenenbild vergrößern">'
+                        . '<img src="' . $src . '" alt="' . $alt . '" loading="lazy">'
+                        . '<span class="fr-gallery-zoom-hint" aria-hidden="true">⤢</span>'
+                        . '</button>';
+                }
+                $html .= '</div>';
+            } elseif ($isPreview) {
+                $html .= '<div style="padding: 24px; text-align: center; border: 1px dashed rgba(223,202,155,0.45); border-radius: 6px; background: rgba(223,202,155,0.04); color: var(--gold); font-size: 0.9rem;">🎞️ Szenenbilder-Galerie (Bilder wählen oder per Magic Link <code>{{gallery_json}}</code> verbinden)</div>';
             }
             break;
 
         case 'spacer':
-            $html .= '<div' . $classString . ' aria-hidden="true"></div>';
+            $spacerClasses = array_merge(['cms-spacer'], $safeClasses);
+            if (!in_array('spacer-sm', $spacerClasses, true) && !in_array('spacer-md', $spacerClasses, true) && !in_array('spacer-lg', $spacerClasses, true) && !in_array('spacer-xl', $spacerClasses, true)) {
+                $spacerClasses[] = 'spacer-md';
+            }
+            $html .= '<div class="' . implode(' ', $spacerClasses) . '" aria-hidden="true"><span class="cms-spacer-line"></span></div>';
             break;
 
         // ==========================================
@@ -638,9 +847,53 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
                 $duration           = $projectRow['duration'] ?? null;
                 $category           = $projectRow['category'] ?? null;
                 $gallery_json       = $projectRow['gallery_json'] ?? null;
-                $project_link       = !empty($projectRow['slug'])
+                $project_link         = !empty($projectRow['slug'])
                     ? '/screening-room.php?project=' . rawurlencode((string)$projectRow['slug'])
                     : '#';
+                $project_extra_attrs  = '';
+                $project_disable_link = false;
+                $project_use_aperture = true;
+
+                // Action-Router auf der Projekt-Karte auswerten (PopUp öffnen, interne Seite, externe URL oder keine Aktion)
+                $cardAction = (isset($content['action']) && is_array($content['action'])) ? $content['action'] : null;
+                if ($cardAction !== null) {
+                    $cMode = (string)($cardAction['mode'] ?? 'internal');
+                    if ($cMode === 'none') {
+                        $project_disable_link = true;
+                        $project_use_aperture = false;
+                    } elseif ($cMode === 'popup_open') {
+                        $popupTarget          = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($cardAction['popupId'] ?? ''));
+                        $project_link         = '#';
+                        $project_use_aperture = false;
+                        $project_extra_attrs  = ' role="button" data-popup-open="' . htmlspecialchars($popupTarget, ENT_QUOTES, 'UTF-8') . '"';
+                    } elseif ($cMode === 'popup_close') {
+                        $popupTarget          = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($cardAction['popupId'] ?? ''));
+                        $project_link         = '#';
+                        $project_use_aperture = false;
+                        $project_extra_attrs  = ' role="button" data-popup-action="close"'
+                            . ($popupTarget !== '' ? ' data-popup-target="' . htmlspecialchars($popupTarget, ENT_QUOTES, 'UTF-8') . '"' : '');
+                    } elseif ($cMode === 'internal') {
+                        $pageUrl = trim((string)($cardAction['pageUrl'] ?? '/screening-room.php'));
+                        $anchor  = trim((string)($cardAction['anchor'] ?? ''));
+                        if ($anchor !== '' && $anchor[0] !== '#') {
+                            $anchor = '#' . $anchor;
+                        }
+                        $project_link         = ($pageUrl !== '' ? $pageUrl : '#') . $anchor;
+                        $newTab               = !empty($cardAction['newTab']);
+                        $project_use_aperture = !$newTab && !empty($cardAction['useAperture']) && $anchor === '';
+                        if ($newTab) {
+                            $project_extra_attrs = ' target="_blank" rel="noopener noreferrer"';
+                        }
+                    } elseif ($cMode === 'external') {
+                        $extUrl               = trim((string)($cardAction['url'] ?? '#'));
+                        $project_link         = $extUrl !== '' ? $extUrl : '#';
+                        $project_use_aperture = false;
+                        if (!empty($cardAction['newTab'])) {
+                            $project_extra_attrs = ' target="_blank" rel="noopener noreferrer"';
+                        }
+                    }
+                }
+
                 $extra_card_classes = implode(' ', $safeClasses);
                 include __DIR__ . '/components/project_card.php';
                 $html .= ob_get_clean();

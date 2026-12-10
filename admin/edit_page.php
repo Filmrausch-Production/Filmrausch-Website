@@ -55,7 +55,7 @@ foreach ($allComponents as $comp) {
 
     if (in_array($type, ['section', 'flex_box', 'grid', 'carousel', 'queryLoop', 'popup'])) {
         $containers[] = $comp;
-    } elseif (in_array($type, ['contactForm', 'projectCard', 'projectCredits'])) {
+    } elseif (in_array($type, ['contactForm', 'projectCard', 'projectCredits', 'video', 'gallery'])) {
         $smartBlocks[] = $comp;
     } else {
         $atoms[] = $comp;

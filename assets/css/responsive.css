@@ -106,4 +106,27 @@
     margin-left: auto;
     margin-right: auto;
   }
+
+  .fr-gallery.gallery-cols-3,
+  .fr-gallery.gallery-cols-4 {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .fr-gallery-item img,
+  .fr-video-player video {
+    height: 100% !important;
+  }
+
+  .fr-vp-volume {
+    display: none;
+  }
+
+  .fr-vp-big-play {
+    width: 60px;
+    height: 60px;
+  }
+
+  .fr-lightbox-overlay {
+    padding: 24px 14px;
+  }
 }

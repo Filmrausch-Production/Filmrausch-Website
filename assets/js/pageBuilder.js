@@ -547,6 +547,19 @@ function createNewBlock(
       text: "Mehr erfahren",
       action: normalizeActionConfig(null, {}),
     };
+  } else if (blockType === "video") {
+    initialContent = {
+      video_url: "",
+      cover_media_id: "",
+      title: "",
+      mode: "player",
+      show_sound_btn: 0,
+    };
+  } else if (blockType === "projectCard") {
+    initialContent = {
+      project_id: "",
+      action: normalizeActionConfig(null, {}),
+    };
   }
 
   pageBlocksData[blockId] = {
@@ -795,8 +808,10 @@ function resolveLoopRenderTarget(loopBlockId) {
   const loopDropzone = document.getElementById(`dropzone_${loopBlockId}`);
   if (!loopDropzone) return null;
 
-  const directWrappers = Array.from(loopDropzone.children).filter((el) =>
-    el.classList.contains("editor-block-wrapper"),
+  const directWrappers = Array.from(loopDropzone.children).filter(
+    (el) =>
+      el.classList.contains("editor-block-wrapper") &&
+      !el.classList.contains("is-popup"),
   );
 
   if (directWrappers.length === 1) {
@@ -1114,7 +1129,8 @@ function getAvailablePopupsOnPage() {
   for (const [bId, bData] of Object.entries(pageBlocksData)) {
     if (bData && bData.type === "popup") {
       const rawId = String(bData.content?.popup_id || "").trim() || bId;
-      const cleanId = rawId.replace(/[^a-zA-Z0-9_-]/g, "");
+      // Erlaubt auch Magic-Link-Platzhalter wie "projekt-{{id}}" in PopUp-IDs!
+      const cleanId = rawId.replace(/[^a-zA-Z0-9_{}.-]/g, "");
       const title = String(bData.content?.title || "").trim();
       list.push({
         id: cleanId || bId,
@@ -1196,7 +1212,7 @@ function normalizeActionConfig(rawAction, fullBlockContent = {}) {
     };
   }
 
-  const allowedModes = ["internal", "external", "popup_open", "popup_close"];
+  const allowedModes = ["internal", "external", "popup_open", "popup_close", "none"];
   const mode = allowedModes.includes(rawAction.mode)
     ? rawAction.mode
     : "internal";
@@ -1219,6 +1235,9 @@ function normalizeActionConfig(rawAction, fullBlockContent = {}) {
 
 function renderActionRouterHtml(blockId, fieldKey, magicContext) {
   const data = pageBlocksData[blockId];
+  if (!data.content || typeof data.content !== "object" || Array.isArray(data.content)) {
+    data.content = {};
+  }
   data.content[fieldKey] = normalizeActionConfig(
     data.content[fieldKey],
     data.content,
@@ -1369,6 +1388,7 @@ function renderActionRouterHtml(blockId, fieldKey, magicContext) {
           <option value="external" ${cfg.mode === "external" ? "selected" : ""}>🌐 Externe / Freie URL</option>
           <option value="popup_open" ${cfg.mode === "popup_open" ? "selected" : ""}>🪟 PopUp öffnen</option>
           <option value="popup_close" ${cfg.mode === "popup_close" ? "selected" : ""}>✕ PopUp schließen</option>
+          <option value="none" ${cfg.mode === "none" ? "selected" : ""}>⊘ Keine Aktion</option>
         </select>
       </div>
       ${subFieldsHtml}
@@ -1379,6 +1399,9 @@ function renderActionRouterHtml(blockId, fieldKey, magicContext) {
 function onActionRouterModeChange(blockId, fieldKey, newMode) {
   const data = pageBlocksData[blockId];
   if (!data) return;
+  if (!data.content || typeof data.content !== "object" || Array.isArray(data.content)) {
+    data.content = {};
+  }
   const cfg = normalizeActionConfig(data.content[fieldKey], data.content);
   cfg.mode = newMode;
 
@@ -1447,6 +1470,9 @@ function autoSaveBlockData(blockId) {
   const data = pageBlocksData[blockId];
   if (!data) return;
 
+  if (!data.content || typeof data.content !== "object" || Array.isArray(data.content)) {
+    data.content = {};
+  }
   if (data.schema.content) {
     for (const [key, typeDef] of Object.entries(data.schema.content)) {
       const type = typeof typeDef === "object" ? typeDef.type : typeDef;
@@ -1752,6 +1778,9 @@ function openBlockEditor(blockId) {
   document.getElementById("blockEditorFormArea").innerHTML =
     formFields || '<p class="td-muted">Keine Einstellungen verfügbar.</p>';
 
+  if (!data.content || typeof data.content !== "object" || Array.isArray(data.content)) {
+    data.content = {};
+  }
   if (data.schema.content) {
     for (const [key, typeDef] of Object.entries(data.schema.content)) {
       const type = typeof typeDef === "object" ? typeDef.type : typeDef;
@@ -1859,11 +1888,15 @@ function buildTree(dropzoneElement) {
     const blockId = el.id;
     const data = pageBlocksData[blockId];
 
+    const safeContent =
+      data.content && typeof data.content === "object" && !Array.isArray(data.content)
+        ? data.content
+        : {};
     const node = {
       compId: data.compId,
       compName: data.compName,
       type: data.type,
-      content: data.content,
+      content: safeContent,
       classes: data.classes || [],
       children: [],
     };
@@ -1964,7 +1997,10 @@ function renderTree(nodes, targetContainer) {
     }
 
     const blockType = node.type || schema.type || "text";
-    let blockContent = node.content || {};
+    let blockContent =
+      node.content && typeof node.content === "object" && !Array.isArray(node.content)
+        ? { ...node.content }
+        : {};
     if (blockType === "queryLoop") {
       blockContent.query_config = normalizeQueryConfig(
         blockContent.query_config,

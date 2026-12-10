@@ -70,18 +70,32 @@ if (!empty($gallery_json) && $pdoConn !== null) {
     }
 }
 
-$cardClasses = trim('comp-project-card trigger-aperture ' . ($extra_card_classes ?? ''));
-$galleryAttr = !empty($galleryUrls)
+$useAperture  = isset($project_use_aperture) ? (bool)$project_use_aperture : true;
+$disableLink  = !empty($project_disable_link);
+$extraAttrs   = isset($project_extra_attrs) ? (string)$project_extra_attrs : '';
+$cardClasses  = trim('comp-project-card ' . ($useAperture ? 'trigger-aperture ' : '') . ($extra_card_classes ?? ''));
+$galleryAttr  = !empty($galleryUrls)
     ? ' data-gallery="' . htmlspecialchars(json_encode($galleryUrls, JSON_UNESCAPED_SLASHES), ENT_QUOTES, 'UTF-8') . '"'
     : '';
-$bgStyle     = $img_src !== ''
+$bgStyle      = $img_src !== ''
     ? ' style="background-image: url(\'' . htmlspecialchars($img_src, ENT_QUOTES, 'UTF-8') . '\');"'
     : '';
 $defaultBgAttr = $img_src !== ''
     ? ' data-default-bg="' . htmlspecialchars($img_src, ENT_QUOTES, 'UTF-8') . '"'
     : '';
 ?>
-<a href="<?php echo htmlspecialchars($project_link ?? '#', ENT_QUOTES, 'UTF-8'); ?>" class="<?php echo htmlspecialchars($cardClasses, ENT_QUOTES, 'UTF-8'); ?>"<?php echo $galleryAttr; ?>>
+<?php if ($disableLink): ?>
+<div class="<?php echo htmlspecialchars($cardClasses, ENT_QUOTES, 'UTF-8'); ?>"<?php echo $galleryAttr; ?>>
+    <div class="card-image"<?php echo $defaultBgAttr . $bgStyle; ?>></div>
+    <div class="project-card-caption">
+        <div class="project-card-title"><?php echo htmlspecialchars((string)$project_title, ENT_QUOTES, 'UTF-8'); ?></div>
+        <?php if ($metaLine !== ''): ?>
+            <div class="project-card-meta"><?php echo htmlspecialchars($metaLine, ENT_QUOTES, 'UTF-8'); ?></div>
+        <?php endif; ?>
+    </div>
+</div>
+<?php else: ?>
+<a href="<?php echo htmlspecialchars($project_link ?? '#', ENT_QUOTES, 'UTF-8'); ?>" class="<?php echo htmlspecialchars($cardClasses, ENT_QUOTES, 'UTF-8'); ?>"<?php echo $galleryAttr . $extraAttrs; ?>>
     <div class="card-image"<?php echo $defaultBgAttr . $bgStyle; ?>></div>
     <div class="project-card-caption">
         <div class="project-card-title"><?php echo htmlspecialchars((string)$project_title, ENT_QUOTES, 'UTF-8'); ?></div>
@@ -90,3 +104,4 @@ $defaultBgAttr = $img_src !== ''
         <?php endif; ?>
     </div>
 </a>
+<?php endif; ?>
