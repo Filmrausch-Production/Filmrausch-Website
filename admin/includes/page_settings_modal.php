@@ -75,6 +75,16 @@ if (!isset($pages_tree_for_modal) || !is_array($pages_tree_for_modal)) {
                         </div>
                     </div>
                 </div>
+
+                <div class="admin-toggle-group" style="margin-top: 16px; margin-bottom: 0;">
+                    <label class="admin-toggle-label">
+                        <input type="checkbox" name="hide_navbar_on_top" id="upfHideNavbarOnTop" value="1" class="admin-toggle-checkbox">
+                        <strong>Navigationsleiste erst beim Scrollen einblenden</strong>
+                    </label>
+                    <small class="form-help-text" style="margin-left: 28px; margin-top: 6px;">
+                        Aktiviert startet die Seite ohne Navbar (ideal für Hero-Videos); deaktiviert ist die Navigation sofort oben sichtbar.
+                    </small>
+                </div>
             </div>
 
             <!-- TAB 2: SEO & SOCIAL (OPENGRAPH) -->

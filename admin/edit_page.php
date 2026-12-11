@@ -91,9 +91,10 @@ function renderSidebarButtons($components)
     }
 }
 
-$page_settings = !empty($page['settings_json']) ? json_decode($page['settings_json'], true) : [];
-$use_frames    = isset($page_settings['use_frames']) ? (int)$page_settings['use_frames'] : 0;
-$start_preview = !empty($_GET['preview']) ? 1 : 0;
+$page_settings     = !empty($page['settings_json']) ? json_decode($page['settings_json'], true) : [];
+$use_frames        = isset($page_settings['use_frames']) ? (int)$page_settings['use_frames'] : 0;
+$hide_navbar_state = isset($page_settings['hide_navbar_on_top']) ? (int)$page_settings['hide_navbar_on_top'] : 0;
+$start_preview     = !empty($_GET['preview']) ? 1 : 0;
 
 include 'includes/admin_header.php';
 ?>
@@ -251,9 +252,11 @@ include 'includes/admin_header.php';
 
     <!-- Verstecktes Formular zum Übertragen des aktuellen (auch ungespeicherten) Block-Baums an preview.php -->
     <input type="hidden" id="settingUseFramesState" value="<?php echo $use_frames; ?>">
+    <input type="hidden" id="settingHideNavbarState" value="<?php echo $hide_navbar_state; ?>">
     <form id="livePreviewPostForm" action="preview.php" method="POST" target="livePreviewFrame" style="display: none;">
         <input type="hidden" name="page_id" value="<?php echo (int)$page_id; ?>">
         <input type="hidden" name="use_frames" id="previewInputUseFrames" value="<?php echo $use_frames; ?>">
+        <input type="hidden" name="hide_navbar_on_top" id="previewInputHideNavbar" value="<?php echo $hide_navbar_state; ?>">
         <input type="hidden" name="tree_json" id="previewInputTreeJson" value="[]">
     </form>
 

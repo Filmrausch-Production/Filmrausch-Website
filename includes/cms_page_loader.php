@@ -80,9 +80,10 @@ function renderCmsPageBySlug(?PDO $pdo, string $slug, bool $allowAdminDraft = tr
         }
     }
 
-    $settings   = !empty($page['settings_json']) ? (json_decode((string)$page['settings_json'], true) ?: []) : [];
-    $tree       = !empty($page['content_json']) ? (json_decode((string)$page['content_json'], true) ?: []) : [];
-    $use_frames = !empty($settings['use_frames']);
+    $settings           = !empty($page['settings_json']) ? (json_decode((string)$page['settings_json'], true) ?: []) : [];
+    $tree               = !empty($page['content_json']) ? (json_decode((string)$page['content_json'], true) ?: []) : [];
+    $use_frames         = !empty($settings['use_frames']);
+    $hide_navbar_on_top = !empty($settings['hide_navbar_on_top']);
 
     $pageContext = [
         'title' => (string)($page['title'] ?? ''),
@@ -133,6 +134,7 @@ function renderCms404Page(): void
         http_response_code(404);
     }
     $is_home             = false;
+    $hide_navbar_on_top  = false;
     $page_title_override = 'Seite nicht gefunden (404)';
     $base_path           = '/';
     $page_seo            = [

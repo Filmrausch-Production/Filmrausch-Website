@@ -1364,10 +1364,19 @@ video {
   }
 }
 
-.page-sub .navbar {
+.page-sub .navbar,
+.navbar-always-visible .navbar {
   transform: translateY(0);
-  background: var(--navy);
+  background: rgba(10, 17, 24, 0.92);
   border-bottom: 1px solid rgba(223, 202, 155, 0.1);
+}
+
+.navbar-reveal-on-scroll .navbar {
+  transform: translateY(-100%);
+}
+
+.navbar-reveal-on-scroll .navbar.visible {
+  transform: translateY(0);
 }
 
 .subpage-main {
@@ -1445,6 +1454,14 @@ video {
 .page-sub .cms-page-content {
   padding-top: 70px;
   min-height: 80vh;
+}
+
+.page-sub.navbar-reveal-on-scroll .cms-page-content {
+  padding-top: 0;
+}
+
+.page-home.navbar-always-visible .cms-page-content > section:first-of-type:not(.is-fullscreen) {
+  padding-top: 90px;
 }
 
 .page-home .cms-page-content > section,

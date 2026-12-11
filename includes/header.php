@@ -118,7 +118,16 @@ $twitterCardType = $ogImageUrl !== '' ? 'summary_large_image' : 'summary';
     <link rel="stylesheet" href="<?php echo $base_path; ?>assets/css/responsive.css">
 </head>
 
-<body class="<?php echo (isset($is_home) && $is_home) ? 'page-home' : 'page-sub'; ?>">
+<?php
+$bodyFrameClass = (isset($is_home) && $is_home) ? 'page-home' : 'page-sub';
+if (isset($hide_navbar_on_top)) {
+    $navModeClass = $hide_navbar_on_top ? 'navbar-reveal-on-scroll' : 'navbar-always-visible';
+} else {
+    // Rückwärtskompatibler Fallback für statische PHP-Seiten (index.php vs. Unterseiten)
+    $navModeClass = (isset($is_home) && $is_home) ? 'navbar-reveal-on-scroll' : 'navbar-always-visible';
+}
+?>
+<body class="<?php echo $bodyFrameClass . ' ' . $navModeClass; ?>">
     <!-- Dynamisches Filmkorn Overlay -->
     <div class="film-grain"></div>
 

@@ -18,10 +18,11 @@ foreach ($pdo->query("SELECT id, title, slug FROM pages") as $pRow) {
     }
 }
 
-$page        = null;
-$tree        = [];
-$use_frames  = false;
-$pageContext = ['title' => 'Vorschau', 'slug' => ''];
+$page               = null;
+$tree               = [];
+$use_frames         = false;
+$hide_navbar_on_top = false;
+$pageContext        = ['title' => 'Vorschau', 'slug' => ''];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tree_json'])) {
     // 1. Sofort-Vorschau direkt aus dem Page Builder (inkl. noch ungespeicherter Änderungen!)
@@ -39,9 +40,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tree_json'])) {
         ];
     }
 
-    $decodedTree = json_decode((string)$_POST['tree_json'], true);
-    $tree        = is_array($decodedTree) ? $decodedTree : [];
-    $use_frames  = !empty($_POST['use_frames']);
+    $decodedTree        = json_decode((string)$_POST['tree_json'], true);
+    $tree               = is_array($decodedTree) ? $decodedTree : [];
+    $use_frames         = !empty($_POST['use_frames']);
+    $hide_navbar_on_top = !empty($_POST['hide_navbar_on_top']);
 } else {
     // 2. Gespeicherte CMS-Seite per page_id oder slug laden (z. B. beim Navigieren durch die Website in der Vorschau)
     $page_id = isset($_GET['page_id']) ? (int)$_GET['page_id'] : 0;
@@ -67,13 +69,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tree_json'])) {
         ];
         $decodedTree     = !empty($page['content_json']) ? json_decode($page['content_json'], true) : [];
         $tree            = is_array($decodedTree) ? $decodedTree : [];
-        $decodedSettings = !empty($page['settings_json']) ? json_decode($page['settings_json'], true) : [];
-        $use_frames      = !empty($decodedSettings['use_frames']);
+        $decodedSettings    = !empty($page['settings_json']) ? json_decode($page['settings_json'], true) : [];
+        $use_frames         = !empty($decodedSettings['use_frames']);
+        $hide_navbar_on_top = !empty($decodedSettings['hide_navbar_on_top']);
     }
 }
 
-// Steuert in includes/header.php die Body-Klasse 'page-home' (Frame-Scrolling) vs. 'page-sub' sowie SEO-Tags
+// Steuert in includes/header.php die Body-Klassen ('page-home' vs. 'page-sub', Navbar-Modus) sowie SEO-Tags
 $is_home             = (bool)$use_frames;
+$hide_navbar_on_top  = (bool)$hide_navbar_on_top;
 $page_title_override = $pageContext['title'] !== '' ? $pageContext['title'] : 'Live-Vorschau';
 $base_path           = '../';
 

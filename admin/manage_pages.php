@@ -55,9 +55,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     header('Content-Type: application/json; charset=utf-8');
     $title      = trim($_POST['title'] ?? '');
     $slug       = trim($_POST['slug'] ?? '');
-    $is_visible = isset($_POST['is_visible']) ? 1 : 0;
-    $use_frames = isset($_POST['use_frames']) ? 1 : 0;
-    $parent_id  = !empty($_POST['parent_id']) ? (int)$_POST['parent_id'] : null;
+    $is_visible        = isset($_POST['is_visible']) ? 1 : 0;
+    $use_frames        = isset($_POST['use_frames']) ? 1 : 0;
+    $hide_navbar_on_top = isset($_POST['hide_navbar_on_top']) ? 1 : 0;
+    $parent_id         = !empty($_POST['parent_id']) ? (int)$_POST['parent_id'] : null;
     $page_id    = !empty($_POST['page_id']) ? (int)$_POST['page_id'] : null;
 
     // SEO- & OpenGraph-Metadaten (Phase 5)
@@ -111,8 +112,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $existingStmt->execute([$page_id]);
             $existingRaw  = $existingStmt->fetchColumn();
             $settingsArr  = $existingRaw ? (json_decode($existingRaw, true) ?: []) : [];
-            $settingsArr['use_frames'] = $use_frames;
-            $settingsArr['seo']        = $seoPayload;
+            $settingsArr['use_frames']         = $use_frames;
+            $settingsArr['hide_navbar_on_top'] = $hide_navbar_on_top;
+            $settingsArr['seo']                = $seoPayload;
             $settingsJson = json_encode($settingsArr, JSON_UNESCAPED_UNICODE);
 
             $stmt = $pdo->prepare("UPDATE pages SET title = ?, slug = ?, is_visible = ?, parent_id = ?, settings_json = ? WHERE id = ?");
@@ -120,8 +122,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $savedId = $page_id;
         } else {
             $settingsJson = json_encode([
-                'use_frames' => $use_frames,
-                'seo'        => $seoPayload,
+                'use_frames'         => $use_frames,
+                'hide_navbar_on_top' => $hide_navbar_on_top,
+                'seo'                => $seoPayload,
             ], JSON_UNESCAPED_UNICODE);
             $stmt = $pdo->prepare("INSERT INTO pages (title, slug, is_visible, parent_id, settings_json) VALUES (?, ?, ?, ?, ?)");
             $stmt->execute([$title, $slug, $is_visible, $parent_id, $settingsJson]);
@@ -131,11 +134,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         echo json_encode([
             'success' => true,
             'page'    => [
-                'id'         => $savedId,
-                'title'      => $title,
-                'slug'       => $slug,
-                'is_visible' => $is_visible,
-                'use_frames' => $use_frames,
+                'id'                 => $savedId,
+                'title'              => $title,
+                'slug'               => $slug,
+                'is_visible'         => $is_visible,
+                'use_frames'         => $use_frames,
+                'hide_navbar_on_top' => $hide_navbar_on_top,
             ],
         ], JSON_UNESCAPED_UNICODE);
     } catch (PDOException $e) {

@@ -8,6 +8,7 @@
   const parentSelect = document.getElementById("upfParent");
   const visibleInput = document.getElementById("upfVisible");
   const useFramesInput = document.getElementById("upfUseFrames");
+  const hideNavbarInput = document.getElementById("upfHideNavbarOnTop");
   const pageIdInput = document.getElementById("upfPageId");
   const modalTitleEl = document.getElementById("unifiedPageModalTitle");
   const saveBtn = document.getElementById("upfSaveBtn");
@@ -208,6 +209,7 @@
       parentSelect.value = "";
       visibleInput.checked = false;
       useFramesInput.checked = false;
+      if (hideNavbarInput) hideNavbarInput.checked = false;
       if (seoNoindexInput) seoNoindexInput.checked = false;
       modalTitleEl.innerText = "Neue Seite anlegen";
       saveBtn.innerText = "Seite anlegen";
@@ -250,6 +252,9 @@
         parentSelect.value = d.parent_id || "";
         visibleInput.checked = Number(d.is_visible) === 1;
         useFramesInput.checked = Number(settings.use_frames) === 1;
+        if (hideNavbarInput) {
+          hideNavbarInput.checked = Number(settings.hide_navbar_on_top) === 1;
+        }
 
         if (seoTitleInput) seoTitleInput.value = seo.meta_title || "";
         if (seoDescInput) seoDescInput.value = seo.meta_description || "";
@@ -331,10 +336,14 @@
           if (topTitle && json.page?.title) topTitle.innerText = json.page.title;
           if (topSlug && json.page?.slug) topSlug.innerText = "/" + json.page.slug;
 
-          // Verstecktes Live-Preview-Flag synchron halten
+          // Versteckte Live-Preview-Flags synchron halten
           const hiddenUseFrames = document.getElementById("settingUseFramesState");
           if (hiddenUseFrames) {
             hiddenUseFrames.value = useFramesInput.checked ? "1" : "0";
+          }
+          const hiddenHideNav = document.getElementById("settingHideNavbarState");
+          if (hiddenHideNav && hideNavbarInput) {
+            hiddenHideNav.value = hideNavbarInput.checked ? "1" : "0";
           }
 
           closeUnifiedPageModal(true);

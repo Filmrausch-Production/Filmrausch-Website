@@ -44,24 +44,36 @@ window.addEventListener('load', () => {
 // === Navbar & Video Logik ===
 const scrollContainer = document.getElementById('main-scroll');
 const navbar = document.getElementById('navbar');
-const frame1 = document.getElementById('frame-1') || (
-    document.body.classList.contains('page-home')
-        ? document.querySelector('#main-scroll > .cms-page-content > section:first-of-type')
-        : null
-);
+const revealNavbarOnScroll = document.body.classList.contains('navbar-reveal-on-scroll');
+const frame1 = document.getElementById('frame-1')
+    || document.querySelector('#main-scroll > .cms-page-content > section:first-of-type');
 const video = document.getElementById('hero-video');
 
-// Nur ausführen, wenn wir uns auf einer Seite mit dem main-scroll und frame-1 befinden
-if (scrollContainer && frame1 && navbar) {
-    scrollContainer.addEventListener('scroll', () => {
-        if (scrollContainer.scrollTop > (frame1.offsetHeight * 0.5)) {
-            navbar.classList.add('visible');
-            if (video && !video.paused) { video.pause(); }
-        } else {
-            navbar.classList.remove('visible');
-            if (video && video.paused) { video.play(); }
+// Scroll-Listener für einblendbare Navbar (pro Seite im CMS steuerbar) & Hero-Video
+if (scrollContainer && (revealNavbarOnScroll || (frame1 && video))) {
+    const updateNavbarAndHeroOnScroll = () => {
+        const scrollTop = scrollContainer.scrollTop;
+        const navThreshold = (frame1 && frame1.offsetHeight > 240)
+            ? Math.min(frame1.offsetHeight * 0.45, 360)
+            : 120;
+        const passedTop = scrollTop > navThreshold;
+
+        if (revealNavbarOnScroll && navbar) {
+            navbar.classList.toggle('visible', passedTop);
         }
-    });
+
+        if (video) {
+            const videoThreshold = frame1 ? (frame1.offsetHeight * 0.5) : 300;
+            if (scrollTop > videoThreshold) {
+                if (!video.paused) { video.pause(); }
+            } else {
+                if (video.paused) { video.play(); }
+            }
+        }
+    };
+
+    scrollContainer.addEventListener('scroll', updateNavbarAndHeroOnScroll, { passive: true });
+    updateNavbarAndHeroOnScroll();
 }
 
 function scrollToFrame(frameNumber) {

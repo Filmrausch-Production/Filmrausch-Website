@@ -2396,12 +2396,17 @@ function submitCurrentEditorToPreviewFrame(targetName = "livePreviewFrame") {
   const form = document.getElementById("livePreviewPostForm");
   const treeInput = document.getElementById("previewInputTreeJson");
   const framesInput = document.getElementById("previewInputUseFrames");
+  const hideNavInput = document.getElementById("previewInputHideNavbar");
   const useFramesState = document.getElementById("settingUseFramesState");
+  const hideNavState = document.getElementById("settingHideNavbarState");
   if (!form || !treeInput || !framesInput) return;
 
   const currentTree = buildTree(canvas);
   treeInput.value = JSON.stringify(currentTree);
   framesInput.value = useFramesState && useFramesState.value === "1" ? "1" : "0";
+  if (hideNavInput) {
+    hideNavInput.value = hideNavState && hideNavState.value === "1" ? "1" : "0";
+  }
 
   form.target = targetName;
   form.submit();
