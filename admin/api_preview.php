@@ -40,7 +40,7 @@ if (($data['action'] ?? '') === 'resolve_section_bg') {
     if (!empty($bgMediaId) && is_numeric($bgMediaId) && isset($pdo) && $pdo instanceof PDO) {
         $bgMedia = get_media($pdo, (int)$bgMediaId);
         if ($bgMedia && !empty($bgMedia['filename'])) {
-            $bgImageUrl = '../uploads/media/' . $bgMedia['filename'];
+            $bgImageUrl = '/uploads/media/' . $bgMedia['filename'];
         }
     }
 
