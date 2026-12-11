@@ -1049,9 +1049,7 @@ initCmsPopups();
         const clone = sourcePlayer.cloneNode(true);
         clone.removeAttribute('data-fr-video-init');
         clone.dataset.cinemaPopup = '0';
-        clone.classList.remove('is-cinema-trigger', 'container-1000', 'container-1200', 'is-started', 'is-playing', 'controls-hidden');
-        const hint = clone.querySelector('.fr-vp-cinema-hint');
-        if (hint) hint.remove();
+        clone.classList.remove('is-cinema-trigger', 'container-1000', 'container-1200', 'is-started', 'is-playing', 'controls-hidden', 'is-loading', 'is-paused-shield');
         const mediaEl = clone.querySelector('.fr-vp-media');
         if (mediaEl) mediaEl.innerHTML = '';
 
