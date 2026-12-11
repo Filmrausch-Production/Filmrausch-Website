@@ -1518,6 +1518,11 @@ body.fr-cinema-open .admin-live-edit-btn {
   padding-top: 90px;
 }
 
+.navbar-reveal-on-scroll .cms-page-content > section:first-of-type:not(.is-fullscreen),
+.navbar-reveal-on-scroll .cms-page-content > .query-loop-wrapper:first-child > section:first-of-type:not(.is-fullscreen) {
+  padding-top: 64px;
+}
+
 .page-home .cms-page-content > section,
 .page-home .cms-page-content > .query-loop-wrapper > section {
   scroll-snap-align: center;
