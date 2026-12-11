@@ -1083,6 +1083,21 @@ body.is-dragging .editor-dropzone.sortable-dragover {
   box-shadow: none;
 }
 
+/* Verknüpfte Preset-Instanzen auf der Leinwand visuell klar kennzeichnen */
+.editor-block-wrapper.is-linked-preset {
+  border: 1px dashed rgba(223, 202, 155, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(223, 202, 155, 0.08);
+}
+
+.editor-block-wrapper.is-linked-preset.is-preset-unlocked {
+  border: 1px solid var(--gold);
+  box-shadow: 0 0 18px rgba(223, 202, 155, 0.14);
+}
+
+.editor-block-wrapper.is-linked-preset > .editor-block-overlay > span {
+  color: var(--gold);
+}
+
 /* === CUSTOM TOOLS: DEINE PRESETS IN DER SEITENLEISTE === */
 .presets-list {
   display: flex;

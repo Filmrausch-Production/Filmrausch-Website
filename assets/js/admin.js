@@ -1061,7 +1061,10 @@ async function toggleProjectStatus(id, field, element) {
     pendingAction = {
       onDiscard: options.onDiscard || null,
       onSave: options.onSave || null,
-      onAfterSave: options.onAfterSave || options.onDiscard || null,
+      onAfterSave:
+        "onAfterSave" in options
+          ? options.onAfterSave
+          : options.onDiscard || null,
     };
 
     if (titleEl) {
@@ -1129,6 +1132,26 @@ async function toggleProjectStatus(id, field, element) {
         discardLabel: opts.confirmLabel || "Löschen",
         onDiscard: opts.onConfirm || null,
         onSave: null,
+      });
+    },
+    confirmPresetEdit(options) {
+      const opts = options || {};
+      openUnsavedModal({
+        title: opts.title || "Verknüpftes Preset bearbeiten",
+        message:
+          opts.message ||
+          "Dieses Element ist mit einem Preset verknüpft. Änderungen wirken sich beim Speichern auf das Preset und alle verknüpften Seiten aus.",
+        cancelLabel: opts.cancelLabel || "Abbrechen",
+        discardLabel: opts.detachLabel || "🔓 Entkoppeln",
+        saveLabel: opts.editLabel || "★ Preset bearbeiten",
+        onDiscard: opts.onDetach || null,
+        onSave: async () => {
+          if (typeof opts.onEditPreset === "function") {
+            opts.onEditPreset();
+          }
+          return true;
+        },
+        onAfterSave: null,
       });
     },
     cancel() {

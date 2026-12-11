@@ -4,6 +4,7 @@ let pageBlocksData = {};
 let globalDbSchema = Object.freeze({});
 let globalCmsPages = Object.freeze([]);
 let globalPresets = [];
+const unlockedPresetBlockIds = new Set();
 
 const CONTAINER_TYPES = [
   "flex_box",
@@ -191,7 +192,8 @@ function normalizeQueryConfig(rawConfig) {
   };
 }
 
-function getBlockOverlayTitle(data) {
+function getBlockOverlayTitle(data, blockId = null) {
+  let baseTitle = "";
   if (data.type === "queryLoop") {
     const tbl = data.content?.query_config?.table;
     const tblLabel =
@@ -200,9 +202,8 @@ function getBlockOverlayTitle(data) {
       typeof data._hitCount === "number"
         ? ` · ${data._hitCount} ${data._hitCount === 1 ? "Eintrag" : "Einträge"}`
         : "";
-    return `🔁 ${escapeHtml(data.compName)}: ${escapeHtml(tblLabel)}${hitBadge}`;
-  }
-  if (data.type === "carousel") {
+    baseTitle = `🔁 ${escapeHtml(data.compName)}: ${escapeHtml(tblLabel)}${hitBadge}`;
+  } else if (data.type === "carousel") {
     const pos = data.content?.info_position || "none";
     const posLabels = {
       none: "Nur Karussell",
@@ -210,13 +211,110 @@ function getBlockOverlayTitle(data) {
       left: "Split Links",
       bottom: "Info Darunter",
     };
-    return `🎠 ${escapeHtml(data.compName)} (${posLabels[pos] || "Standard"})`;
-  }
-  if (data.type === "popup") {
+    baseTitle = `🎠 ${escapeHtml(data.compName)} (${posLabels[pos] || "Standard"})`;
+  } else if (data.type === "popup") {
     const pid = String(data.content?.popup_id || "").trim() || "unbenannt";
-    return `🪟 ${escapeHtml(data.compName)}: #${escapeHtml(pid)}`;
+    baseTitle = `🪟 ${escapeHtml(data.compName)}: #${escapeHtml(pid)}`;
+  } else {
+    baseTitle = escapeHtml(data.compName);
   }
-  return escapeHtml(data.compName);
+
+  if (data.presetId) {
+    const livePreset = globalPresets.find(
+      (p) => Number(p.id) === Number(data.presetId),
+    );
+    const pName = livePreset?.name || data.presetName || `Preset #${data.presetId}`;
+    const isUnlocked = blockId && unlockedPresetBlockIds.has(blockId);
+    return `★ Preset: ${escapeHtml(pName)}${isUnlocked ? " (Bearbeitung aktiv)" : ""}`;
+  }
+
+  return baseTitle;
+}
+
+function buildOverlayInnerHtml(blockId, data) {
+  const collapseBtnHtml =
+    data.type === "popup"
+      ? `<button type="button" class="admin-btn-outline admin-btn-small" onclick="togglePopupEditorCollapse('${blockId}', this)">▾ Einklappen</button>`
+      : "";
+
+  let presetBtnsHtml = "";
+  if (data.presetId) {
+    const isUnlocked = unlockedPresetBlockIds.has(blockId);
+    presetBtnsHtml = isUnlocked
+      ? `<button type="button" class="admin-btn admin-btn-small" id="syncPresetBtn_${blockId}" onclick="updateLinkedPresetInDb('${blockId}')" title="Änderungen im globalen Preset speichern">★ Preset aktualisieren</button>`
+        + `<button type="button" class="admin-btn-outline admin-btn-small" onclick="detachPreset('${blockId}')" title="Verknüpfung zum Preset lösen">🔓 Entkoppeln</button>`
+      : `<button type="button" class="admin-btn-outline admin-btn-small" onclick="detachPreset('${blockId}')" title="Verknüpfung zum Preset lösen">🔓 Entkoppeln</button>`;
+  } else {
+    presetBtnsHtml = `<button type="button" class="admin-btn-outline admin-btn-small" onclick="openSavePresetModal('${blockId}')" title="Als Preset speichern">★</button>`;
+  }
+
+  return `
+    <span>${getBlockOverlayTitle(data, blockId)}</span>
+    ${collapseBtnHtml}
+    ${presetBtnsHtml}
+    <button type="button" class="admin-btn-outline admin-btn-small" onclick="openBlockEditor('${blockId}')">✎ Bearbeiten</button>
+    <button type="button" class="admin-btn-delete admin-btn-small" onclick="removeBlock('${blockId}')">✕</button>
+  `;
+}
+
+function refreshBlockOverlay(blockId) {
+  const data = pageBlocksData[blockId];
+  const overlayEl = document.querySelector(`#${blockId} > .editor-block-overlay`);
+  if (data && overlayEl) {
+    overlayEl.innerHTML = buildOverlayInnerHtml(blockId, data);
+  }
+}
+
+function findLinkedPresetAncestor(blockId) {
+  let el = document.getElementById(blockId);
+  while (el) {
+    const d = pageBlocksData[el.id];
+    if (d && d.presetId) {
+      const livePreset = globalPresets.find(
+        (p) => Number(p.id) === Number(d.presetId),
+      );
+      return {
+        presetBlockId: el.id,
+        presetId: Number(d.presetId),
+        presetName: livePreset?.name || d.presetName || `Preset #${d.presetId}`,
+      };
+    }
+    el = el.parentElement
+      ? el.parentElement.closest(".editor-block-wrapper")
+      : null;
+  }
+  return null;
+}
+
+function ensurePresetEditable(blockId, onAllowed) {
+  const linked = findLinkedPresetAncestor(blockId);
+  if (!linked || unlockedPresetBlockIds.has(linked.presetBlockId)) {
+    onAllowed();
+    return;
+  }
+
+  if (window.FilmrauschGuard && typeof window.FilmrauschGuard.confirmPresetEdit === "function") {
+    window.FilmrauschGuard.confirmPresetEdit({
+      title: `★ Verknüpftes Preset: „${linked.presetName}“`,
+      message: `Dieses Element gehört zum verknüpften Preset „${linked.presetName}“. Wenn du es bearbeitest, wird das Preset beim Speichern für alle verknüpften Seiten aktualisiert – oder du entkoppelst es für lokale Änderungen.`,
+      detachLabel: "🔓 Preset entkoppeln",
+      editLabel: "★ Preset bearbeiten",
+      onDetach: () => {
+        detachPreset(linked.presetBlockId);
+        onAllowed();
+      },
+      onEditPreset: () => {
+        unlockedPresetBlockIds.add(linked.presetBlockId);
+        const rootEl = document.getElementById(linked.presetBlockId);
+        if (rootEl) rootEl.classList.add("is-preset-unlocked");
+        refreshBlockOverlay(linked.presetBlockId);
+        onAllowed();
+      },
+    });
+  } else {
+    unlockedPresetBlockIds.add(linked.presetBlockId);
+    onAllowed();
+  }
 }
 
 function togglePopupEditorCollapse(blockId, btnEl) {
@@ -303,7 +401,7 @@ function refreshBlockOverlayTitle(blockId) {
     `#${blockId} > .editor-block-overlay > span`,
   );
   if (data && overlaySpan) {
-    overlaySpan.innerHTML = getBlockOverlayTitle(data);
+    overlaySpan.innerHTML = getBlockOverlayTitle(data, blockId);
   }
 }
 
@@ -1616,10 +1714,18 @@ function renderMagicLinkSelectHtml(blockId, key, currentVal, magicContext) {
   return html;
 }
 
-function openBlockEditor(blockId) {
+function openBlockEditor(blockId, bypassPresetCheck = false) {
   const wrapperEl = document.getElementById(blockId);
   const data = pageBlocksData[blockId];
   if (!wrapperEl || !data) return;
+
+  if (!bypassPresetCheck) {
+    const linked = findLinkedPresetAncestor(blockId);
+    if (linked && !unlockedPresetBlockIds.has(linked.presetBlockId)) {
+      ensurePresetEditable(blockId, () => openBlockEditor(blockId, true));
+      return;
+    }
+  }
 
   document
     .querySelectorAll(".editor-block-wrapper")
@@ -1931,6 +2037,20 @@ function removeBlock(blockId) {
     }
   };
 
+  const isInnerOfLockedPreset = (() => {
+    const linked = findLinkedPresetAncestor(blockId);
+    return (
+      linked &&
+      linked.presetBlockId !== blockId &&
+      !unlockedPresetBlockIds.has(linked.presetBlockId)
+    );
+  })();
+
+  if (isInnerOfLockedPreset) {
+    ensurePresetEditable(blockId, () => removeBlock(blockId));
+    return;
+  }
+
   if (window.FilmrauschGuard) {
     window.FilmrauschGuard.confirmAction({
       title: "Block entfernen",
@@ -1965,6 +2085,10 @@ function buildTree(dropzoneElement) {
       classes: data.classes || [],
       children: [],
     };
+    if (data.presetId) {
+      node.presetId = Number(data.presetId);
+      if (data.presetName) node.presetName = String(data.presetName);
+    }
 
     if (el.classList.contains("is-container")) {
       const innerDropzone = document.getElementById(`dropzone_${blockId}`);
@@ -2002,6 +2126,13 @@ async function savePageBlocks() {
   const btn = document.getElementById("savePageContentBtn");
   if (btn) btn.innerText = "Speichert…";
 
+  // 1. Alle in dieser Sitzung entsperrten & verknüpften Presets automatisch global in der DB aktualisieren
+  for (const presetBlockId of Array.from(unlockedPresetBlockIds)) {
+    if (pageBlocksData[presetBlockId]?.presetId && document.getElementById(presetBlockId)) {
+      await updateLinkedPresetInDb(presetBlockId, true);
+    }
+  }
+
   const jsonTree = buildTree(canvas);
   const snapshotBeforeSave = JSON.stringify(jsonTree);
 
@@ -2036,7 +2167,20 @@ async function savePageBlocks() {
 }
 
 function renderTree(nodes, targetContainer) {
-  nodes.forEach((node) => {
+  nodes.forEach((rawNode) => {
+    // Verknüpfte Presets (Synced Instances) immer frisch mit dem neuesten DB-Stand aus globalPresets abgleichen
+    let node = rawNode;
+    let linkedPresetId = rawNode.presetId ? Number(rawNode.presetId) : null;
+    let linkedPresetName = rawNode.presetName || "";
+
+    if (linkedPresetId) {
+      const livePreset = globalPresets.find((p) => Number(p.id) === linkedPresetId);
+      if (livePreset && livePreset.node) {
+        node = JSON.parse(JSON.stringify(livePreset.node));
+        linkedPresetName = livePreset.name;
+      }
+    }
+
     const blockId = "block_" + Math.random().toString(36).substr(2, 9);
 
     let schema = {};
@@ -2085,30 +2229,23 @@ function renderTree(nodes, targetContainer) {
       type: blockType,
       content: blockContent,
       classes: initialNodeClasses,
+      presetId: linkedPresetId || null,
+      presetName: linkedPresetName || "",
     };
 
     const isContainer = CONTAINER_TYPES.includes(blockType);
 
     const wrapper = document.createElement("div");
-    wrapper.className = `editor-block-wrapper ${isContainer ? "is-container" : "is-atom"}${blockType === "queryLoop" ? " is-query-loop" : ""}${blockType === "carousel" ? " is-carousel" : ""}${blockType === "popup" ? " is-popup" : ""}`;
+    wrapper.className = `editor-block-wrapper ${isContainer ? "is-container" : "is-atom"}${blockType === "queryLoop" ? " is-query-loop" : ""}${blockType === "carousel" ? " is-carousel" : ""}${blockType === "popup" ? " is-popup" : ""}${linkedPresetId ? " is-linked-preset" : ""}`;
     wrapper.id = blockId;
 
     const dropzoneHtml = isContainer
       ? renderContainerDropzonesHtml(blockId, pageBlocksData[blockId])
       : "";
 
-    const collapseBtnHtml =
-      blockType === "popup"
-        ? `<button type="button" class="admin-btn-outline admin-btn-small" onclick="togglePopupEditorCollapse('${blockId}', this)">▾ Einklappen</button>`
-        : "";
-
     wrapper.innerHTML = `
             <div class="editor-block-overlay">
-                <span>${getBlockOverlayTitle(pageBlocksData[blockId])}</span>
-                ${collapseBtnHtml}
-                <button type="button" class="admin-btn-outline admin-btn-small" onclick="openSavePresetModal('${blockId}')" title="Als Preset speichern">★</button>
-                <button class="admin-btn-outline admin-btn-small" onclick="openBlockEditor('${blockId}')">✎ Bearbeiten</button>
-                <button class="admin-btn-delete admin-btn-small" onclick="removeBlock('${blockId}')">✕</button>
+                ${buildOverlayInnerHtml(blockId, pageBlocksData[blockId])}
             </div>
             <div class="editor-block-preview" id="preview_${blockId}">
                 <div style="padding: 20px; text-align: center; color: white;">Lade Vorschau...</div>
@@ -2420,8 +2557,10 @@ function insertPresetById(presetId, replaceElement = null, targetContainer = can
     return;
   }
 
-  // Tiefe Kopie anlegen, damit Änderungen das gespeicherte Preset im Speicher nicht verändern
+  // Tiefe Kopie anlegen und mit dem Preset verknüpfen (bleibt verknüpft bis manuell entkoppelt!)
   const clonedNode = JSON.parse(JSON.stringify(preset.node));
+  clonedNode.presetId = Number(preset.id);
+  clonedNode.presetName = String(preset.name);
   const tempHost = document.createElement("div");
   renderTree([clonedNode], tempHost);
   const insertedEl = tempHost.firstElementChild;
@@ -2445,7 +2584,72 @@ function insertPresetById(presetId, replaceElement = null, targetContainer = can
     if (parentLoop) {
       updateQueryLoopClones(parentLoop.loopBlockId);
     }
-    openBlockEditor(insertedEl.id);
+  }
+}
+
+function detachPreset(presetBlockId) {
+  const data = pageBlocksData[presetBlockId];
+  const rootEl = document.getElementById(presetBlockId);
+  if (!data) return;
+
+  data.presetId = null;
+  data.presetName = "";
+  unlockedPresetBlockIds.delete(presetBlockId);
+  if (rootEl) {
+    rootEl.classList.remove("is-linked-preset", "is-preset-unlocked");
+  }
+  refreshBlockOverlay(presetBlockId);
+}
+
+async function updateLinkedPresetInDb(presetBlockId, silent = false) {
+  const data = pageBlocksData[presetBlockId];
+  if (!data || !data.presetId) return false;
+
+  const node = buildSingleBlockNode(presetBlockId);
+  if (!node) return false;
+  delete node.presetId;
+  delete node.presetName;
+
+  const syncBtn = document.getElementById(`syncPresetBtn_${presetBlockId}`);
+  const oldText = syncBtn ? syncBtn.innerText : "";
+  if (syncBtn && !silent) {
+    syncBtn.innerText = "Aktualisiert…";
+    syncBtn.disabled = true;
+  }
+
+  try {
+    const res = await fetch("api_presets.php", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "update",
+        id: Number(data.presetId),
+        node: node,
+      }),
+    });
+    const json = await res.json();
+    if (json.success && json.preset) {
+      const idx = globalPresets.findIndex(
+        (p) => Number(p.id) === Number(data.presetId),
+      );
+      if (idx !== -1) {
+        globalPresets[idx] = json.preset;
+      }
+      if (syncBtn && !silent) {
+        syncBtn.innerText = "✓ Preset aktualisiert";
+        setTimeout(() => {
+          if (syncBtn) syncBtn.innerText = oldText || "★ Preset aktualisieren";
+        }, 1800);
+      }
+      return true;
+    }
+    if (!silent) alert(json.message || "Fehler beim Aktualisieren des Presets.");
+    return false;
+  } catch (e) {
+    if (!silent) alert("Netzwerkfehler beim Aktualisieren des Presets.");
+    return false;
+  } finally {
+    if (syncBtn && !silent) syncBtn.disabled = false;
   }
 }
 
@@ -2506,6 +2710,16 @@ async function confirmSavePreset() {
       globalPresets.push(json.preset);
       globalPresets.sort((a, b) => a.name.localeCompare(b.name, "de"));
       renderPresetsSidebar();
+
+      // Quell-Block direkt mit dem neu gespeicherten Preset verknüpfen
+      if (pageBlocksData[blockId]) {
+        pageBlocksData[blockId].presetId = Number(json.preset.id);
+        pageBlocksData[blockId].presetName = String(json.preset.name);
+        const srcEl = document.getElementById(blockId);
+        if (srcEl) srcEl.classList.add("is-linked-preset");
+        refreshBlockOverlay(blockId);
+      }
+
       closeSavePresetModal();
     } else {
       alert(json.message || "Fehler beim Speichern des Presets.");

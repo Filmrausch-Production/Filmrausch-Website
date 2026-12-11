@@ -85,6 +85,52 @@ if ($method === 'POST') {
         exit;
     }
 
+    if ($action === 'update') {
+        $id   = (int)($payload['id'] ?? 0);
+        $name = isset($payload['name']) ? trim((string)$payload['name']) : '';
+        $node = $payload['node'] ?? null;
+
+        if ($id <= 0 || !is_array($node) || empty($node['type'])) {
+            echo json_encode(['success' => false, 'message' => 'Ungültige Preset-Daten zum Aktualisieren.'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+
+        // Verhindert rekursive presetId-Verschachtelung innerhalb der Preset-Definition selbst
+        unset($node['presetId'], $node['presetName']);
+
+        $rootType = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)$node['type']) ?: 'section';
+        $treeJson = json_encode($node, JSON_UNESCAPED_UNICODE);
+
+        try {
+            if ($name !== '') {
+                $name = substr($name, 0, 120);
+                $stmt = $pdo->prepare("UPDATE presets SET name = ?, root_type = ?, tree_json = ? WHERE id = ?");
+                $stmt->execute([$name, $rootType, $treeJson, $id]);
+            } else {
+                $stmt = $pdo->prepare("UPDATE presets SET root_type = ?, tree_json = ? WHERE id = ?");
+                $stmt->execute([$rootType, $treeJson, $id]);
+            }
+
+            $fetch = $pdo->prepare("SELECT id, name, root_type FROM presets WHERE id = ? LIMIT 1");
+            $fetch->execute([$id]);
+            $row = $fetch->fetch(PDO::FETCH_ASSOC);
+
+            echo json_encode([
+                'success' => true,
+                'preset'  => [
+                    'id'        => $id,
+                    'name'      => (string)($row['name'] ?? $name),
+                    'root_type' => $rootType,
+                    'node'      => $node,
+                ],
+            ], JSON_UNESCAPED_UNICODE);
+        } catch (Throwable $e) {
+            http_response_code(500);
+            echo json_encode(['success' => false, 'message' => 'Datenbankfehler beim Aktualisieren des Presets.'], JSON_UNESCAPED_UNICODE);
+        }
+        exit;
+    }
+
     if ($action === 'delete') {
         $id = (int)($payload['id'] ?? 0);
         if ($id <= 0) {

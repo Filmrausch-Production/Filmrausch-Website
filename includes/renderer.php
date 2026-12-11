@@ -310,6 +310,30 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
     /** @var PDO|null $pdo */
     $pdoConn = (isset($pdo) && $pdo instanceof PDO) ? $pdo : null;
 
+    // Verknüpfte Presets (Synced Instances): lädt automatisch den aktuellsten Stand aus der Tabelle `presets`
+    if (!empty($node['presetId']) && is_numeric($node['presetId']) && $pdoConn !== null && empty($render_options['_inside_preset_resolve'])) {
+        static $presetCache = [];
+        $pid = (int)$node['presetId'];
+        if (!array_key_exists($pid, $presetCache)) {
+            try {
+                $pStmt = $pdoConn->prepare('SELECT tree_json FROM presets WHERE id = ? LIMIT 1');
+                $pStmt->execute([$pid]);
+                $rawPreset = $pStmt->fetchColumn();
+                $decoded   = is_string($rawPreset) ? json_decode($rawPreset, true) : null;
+                $presetCache[$pid] = is_array($decoded) ? $decoded : null;
+            } catch (Throwable $e) {
+                $presetCache[$pid] = null;
+            }
+        }
+        if (is_array($presetCache[$pid])) {
+            $resolvedNode = $presetCache[$pid];
+            unset($resolvedNode['presetId'], $resolvedNode['presetName']);
+            $childOpts = $render_options;
+            $childOpts['_inside_preset_resolve'] = true;
+            return renderBlock($resolvedNode, $current_context, $page_context, $childOpts);
+        }
+    }
+
     // 1. Basis-Daten extrahieren
     $type         = $node['type'] ?? 'unknown';
     $classesArray = (isset($node['classes']) && is_array($node['classes'])) ? $node['classes'] : [];
