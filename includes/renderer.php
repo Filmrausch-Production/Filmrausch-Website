@@ -758,6 +758,7 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
             $videoInfo    = parseVideoProvider($rawVideoUrl);
             $videoMode    = ((string)($content['mode'] ?? 'player') === 'background') ? 'background' : 'player';
             $showSoundBtn = !empty($content['show_sound_btn']) ? '1' : '0';
+            $openInCinema = ($videoMode === 'player' && !empty($content['open_in_cinema'])) ? '1' : '0';
             $videoTitle   = trim((string)($content['title'] ?? ''));
 
             // Cover-Bild auflösen: 1. cover_media_id (Mediathek) -> 2. legacy poster_url -> 3. Auto-YouTube-Thumbnail
@@ -777,6 +778,9 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
 
             if ($videoInfo['provider'] !== 'none') {
                 $vpClasses = array_merge(['fr-video-player', 'is-' . $videoMode], $safeClasses);
+                if ($openInCinema === '1') {
+                    $vpClasses[] = 'is-cinema-trigger';
+                }
                 $posterBg  = $coverUrl !== ''
                     ? ' style="background-image: url(\'' . htmlspecialchars($coverUrl, ENT_QUOTES, 'UTF-8') . '\');"'
                     : '';
@@ -788,8 +792,10 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
                     . ' data-video-id="' . htmlspecialchars($videoInfo['id'], ENT_QUOTES, 'UTF-8') . '"'
                     . ' data-video-hash="' . htmlspecialchars($videoInfo['hash'], ENT_QUOTES, 'UTF-8') . '"'
                     . ' data-video-src="' . htmlspecialchars($videoInfo['src'], ENT_QUOTES, 'UTF-8') . '"'
+                    . ' data-video-title="' . htmlspecialchars($videoTitle, ENT_QUOTES, 'UTF-8') . '"'
                     . ' data-mode="' . $videoMode . '"'
                     . ' data-show-sound="' . $showSoundBtn . '"'
+                    . ' data-cinema-popup="' . $openInCinema . '"'
                     . ' tabindex="0">';
 
                 $html .= '<div class="fr-vp-media"></div>';
@@ -799,15 +805,24 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
                 $html .= '<div class="fr-vp-poster"' . $posterBg . '>';
                 $html .= '<div class="fr-vp-poster-scrim"></div>';
                 if ($videoMode === 'player' || $isPreview) {
-                    $html .= '<button type="button" class="fr-vp-big-play" aria-label="Video abspielen">'
+                    $playAria = $openInCinema === '1' ? 'Video im Cinema-Popup abspielen' : 'Video abspielen';
+                    $html .= '<button type="button" class="fr-vp-big-play" aria-label="' . $playAria . '">'
                         . '<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>'
                         . '</button>';
+                }
+                if ($openInCinema === '1' && !$isPreview) {
+                    $html .= '<div class="fr-vp-cinema-hint">'
+                        . '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>'
+                        . '<span>Cinema View</span>'
+                        . '</div>';
                 }
                 if ($videoTitle !== '') {
                     $html .= '<div class="fr-vp-title">' . htmlspecialchars($videoTitle, ENT_QUOTES, 'UTF-8') . '</div>';
                 }
                 if ($isPreview) {
-                    $modeBadge = $videoMode === 'background' ? 'HINTERGRUND-LOOP' : 'KINO-PLAYER';
+                    $modeBadge = $videoMode === 'background'
+                        ? 'HINTERGRUND-LOOP'
+                        : ($openInCinema === '1' ? 'CINEMA-POPUP' : 'KINO-PLAYER');
                     $html .= '<div class="fr-vp-preview-badge">🎬 ' . $providerLabel . ' · ' . $modeBadge . '</div>';
                 }
                 $html .= '</div>';

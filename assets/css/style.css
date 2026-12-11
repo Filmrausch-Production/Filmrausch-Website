@@ -1404,23 +1404,28 @@ video {
 
 .snap-toggle {
   position: fixed;
-  bottom: 25px;
-  right: 65px;
+  bottom: 12px;
+  right: 54px;
   z-index: 3100;
   color: var(--gold);
   font-family: var(--font-body);
-  font-size: 0.75rem;
-  letter-spacing: 1.5px;
+  font-size: 0.7rem;
+  letter-spacing: 1.4px;
   text-transform: uppercase;
   cursor: pointer;
-  opacity: 0.6;
-  transition: all 0.3s ease;
-  background: rgba(10, 17, 24, 0.7);
+  opacity: 0.58;
+  transition: all 0.25s ease;
+  background: rgba(10, 17, 24, 0.78);
   backdrop-filter: blur(5px);
   -webkit-backdrop-filter: blur(5px);
-  padding: 8px 12px;
+  padding: 6px 10px;
   border-radius: 4px;
   border: 1px solid rgba(223, 202, 155, 0.2);
+}
+
+body.fr-cinema-open .snap-toggle {
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 
 .snap-toggle:hover {
@@ -2478,9 +2483,16 @@ section.has-bg-image > * {
 
 /* === FILMRAUSCH CUSTOM CINEMA VIDEO PLAYER (MP4, YOUTUBE & VIMEO) === */
 .fr-video-player {
+  --fr-vp-ratio: 1.7778;
+  --fr-vp-safe-h: calc(100dvh - 170px);
   position: relative;
   width: 100%;
+  min-width: 0;
+  max-width: min(100%, calc(var(--fr-vp-safe-h) * var(--fr-vp-ratio)));
+  max-height: var(--fr-vp-safe-h);
   aspect-ratio: 16 / 9;
+  margin-left: auto;
+  margin-right: auto;
   background: #05080c;
   border-radius: 8px;
   overflow: hidden;
@@ -2490,25 +2502,176 @@ section.has-bg-image > * {
   outline: none;
 }
 
+.fr-video-player.container-1000 {
+  max-width: min(100%, 1000px, calc(var(--fr-vp-safe-h) * var(--fr-vp-ratio)));
+}
+
+.fr-video-player.container-1200 {
+  max-width: min(100%, 1200px, calc(var(--fr-vp-safe-h) * var(--fr-vp-ratio)));
+}
+
 .fr-video-player.vp-ratio-cinema {
+  --fr-vp-ratio: 2.3333;
   aspect-ratio: 21 / 9;
 }
 .fr-video-player.vp-ratio-square {
+  --fr-vp-ratio: 1;
   aspect-ratio: 1 / 1;
 }
 .fr-video-player.vp-ratio-vertical {
+  --fr-vp-ratio: 0.5625;
   aspect-ratio: 9 / 16;
-  max-width: 420px;
-  margin-left: auto;
-  margin-right: auto;
+  max-width: min(100%, 420px, calc(var(--fr-vp-safe-h) * 0.5625));
+}
+
+.cms-popup-box .fr-video-player {
+  --fr-vp-safe-h: calc(100dvh - 150px);
+}
+
+.canvas-viewport .fr-video-player {
+  --fr-vp-safe-h: 520px;
 }
 
 .fr-video-player:fullscreen {
   border-radius: 0;
   border: none;
-  max-width: none;
-  width: 100vw;
-  height: 100vh;
+  max-width: none !important;
+  max-height: none !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  aspect-ratio: auto !important;
+}
+
+/* Cinema-Trigger Hinweis-Badge auf dem Poster */
+.fr-vp-cinema-hint {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 4px;
+  background: rgba(10, 17, 24, 0.78);
+  border: 1px solid rgba(223, 202, 155, 0.35);
+  color: var(--gold);
+  font-size: 0.7rem;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  opacity: 0.8;
+  transition: opacity 0.25s ease, transform 0.25s ease, border-color 0.25s ease;
+  pointer-events: none;
+}
+
+.fr-video-player.is-cinema-trigger:hover .fr-vp-cinema-hint {
+  opacity: 1;
+  border-color: var(--gold);
+  transform: translateY(-1px);
+}
+
+/* === CINEMA-VIEWER POPUP OVERLAY (VOLLBILD-KINO MIT ANIMATION) === */
+.fr-cinema-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 6500;
+  background: rgba(4, 7, 11, 0.92);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 54px 28px 28px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.32s ease;
+}
+
+.fr-cinema-overlay.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.fr-cinema-close {
+  position: fixed;
+  top: 16px;
+  right: 22px;
+  z-index: 6510;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: rgba(10, 17, 24, 0.85);
+  border: 1px solid rgba(223, 202, 155, 0.35);
+  color: var(--gold);
+  font-size: 1.15rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+
+.fr-cinema-close:hover {
+  background: rgba(223, 202, 155, 0.16);
+  border-color: var(--gold);
+  transform: scale(1.06);
+}
+
+.fr-cinema-stage {
+  width: 100%;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  transform: scale(0.86) translateY(18px);
+  opacity: 0;
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.32s ease;
+}
+
+.fr-cinema-overlay.is-open .fr-cinema-stage {
+  transform: scale(1) translateY(0);
+  opacity: 1;
+}
+
+.fr-cinema-stage .fr-video-player {
+  --fr-vp-safe-h: calc(100dvh - 110px);
+  width: min(94vw, calc(var(--fr-vp-safe-h) * var(--fr-vp-ratio)));
+  max-width: min(94vw, calc(var(--fr-vp-safe-h) * var(--fr-vp-ratio)));
+  max-height: var(--fr-vp-safe-h);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.88);
+  border-color: rgba(223, 202, 155, 0.35);
+}
+
+.fr-cinema-title {
+  color: var(--gold);
+  font-family: var(--font-heading);
+  font-size: 1.05rem;
+  letter-spacing: 0.6px;
+  text-align: center;
+  max-width: 90vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  .fr-video-player {
+    --fr-vp-safe-h: calc(100dvh - 140px);
+  }
+  .fr-cinema-overlay {
+    padding: 56px 12px 18px;
+  }
+  .fr-cinema-stage .fr-video-player {
+    --fr-vp-safe-h: calc(100dvh - 104px);
+    width: min(96vw, calc(var(--fr-vp-safe-h) * var(--fr-vp-ratio)));
+    max-width: min(96vw, calc(var(--fr-vp-safe-h) * var(--fr-vp-ratio)));
+  }
 }
 
 .fr-vp-media {
