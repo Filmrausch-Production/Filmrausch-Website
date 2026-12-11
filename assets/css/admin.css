@@ -547,8 +547,11 @@ textarea.admin-input {
 input[type="checkbox"].admin-toggle-checkbox {
   appearance: none;
   -webkit-appearance: none;
+  flex-shrink: 0;
   width: 18px;
   height: 18px;
+  min-width: 18px;
+  min-height: 18px;
   background: rgba(0, 0, 0, 0.3);
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 4px;
@@ -581,6 +584,7 @@ input[type="checkbox"].admin-toggle-checkbox:checked::before {
 input[type="checkbox"].admin-toggle-slider {
   appearance: none;
   -webkit-appearance: none;
+  flex-shrink: 0;
   width: 36px;
   height: 20px;
   background: rgba(255, 255, 255, 0.1);
