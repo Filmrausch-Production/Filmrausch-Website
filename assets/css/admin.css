@@ -327,6 +327,9 @@ textarea.admin-input {
   color: var(--white);
   width: 30px;
   height: 30px;
+  padding: 0;
+  line-height: 1;
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;

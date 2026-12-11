@@ -918,7 +918,21 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
             if (!in_array('spacer-sm', $spacerClasses, true) && !in_array('spacer-md', $spacerClasses, true) && !in_array('spacer-lg', $spacerClasses, true) && !in_array('spacer-xl', $spacerClasses, true)) {
                 $spacerClasses[] = 'spacer-md';
             }
-            $html .= '<div class="' . implode(' ', $spacerClasses) . '" aria-hidden="true"><span class="cms-spacer-line"></span></div>';
+            if ($isPreview) {
+                $spacerClasses[] = 'is-editor-preview';
+                $sizeLabel = '40px';
+                if (in_array('spacer-sm', $spacerClasses, true)) $sizeLabel = '20px';
+                elseif (in_array('spacer-lg', $spacerClasses, true)) $sizeLabel = '80px';
+                elseif (in_array('spacer-xl', $spacerClasses, true)) $sizeLabel = '120px';
+                $hasDivider = in_array('spacer-divider', $spacerClasses, true);
+                $labelText  = $hasDivider ? ('↕ Abstandshalter (' . $sizeLabel . ' · Trennlinie)') : ('↕ Abstandshalter (' . $sizeLabel . ')');
+                $html .= '<div class="' . implode(' ', $spacerClasses) . '" aria-hidden="true">'
+                    . '<span class="cms-spacer-line"></span>'
+                    . '<span class="cms-spacer-label">' . $labelText . '</span>'
+                    . '</div>';
+            } else {
+                $html .= '<div class="' . implode(' ', $spacerClasses) . '" aria-hidden="true"><span class="cms-spacer-line"></span></div>';
+            }
             break;
 
         case 'customHtml':

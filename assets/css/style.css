@@ -2503,6 +2503,8 @@ section.has-bg-image > * {
 /* === ABSTANDSHALTER & GOLDENE TRENNLINIE === */
 .cms-spacer {
   width: 100%;
+  flex-shrink: 0;
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2519,6 +2521,10 @@ section.has-bg-image > * {
 .cms-spacer.spacer-xl {
   height: 120px;
 }
+.flex-row > .cms-spacer.spacer-sm { width: 20px; }
+.flex-row > .cms-spacer.spacer-md { width: 40px; }
+.flex-row > .cms-spacer.spacer-lg { width: 80px; }
+.flex-row > .cms-spacer.spacer-xl { width: 120px; }
 .cms-spacer .cms-spacer-line {
   display: none;
 }
