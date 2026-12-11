@@ -762,7 +762,7 @@ input[type="checkbox"].admin-toggle-slider:checked::before {
   margin-top: 24px;
 }
 
-/* Alle Speichern-/Senden-Leisten in Admin-Modals dauerhaft unten sichtbar (Sticky Footer) */
+/* Alle Speichern-/Senden-Leisten in Admin-Modals dauerhaft unten sichtbar (weicher Glas- & Abdunklungs-Verlauf) */
 .admin-modal .modal-content:has(.form-actions-right) {
   padding-bottom: 0;
 }
@@ -772,12 +772,37 @@ input[type="checkbox"].admin-toggle-slider:checked::before {
   z-index: 15;
   margin-left: -36px;
   margin-right: -36px;
-  margin-top: 28px;
-  padding: 18px 36px 24px;
-  background: rgba(10, 17, 24, 0.96);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border-top: 1px solid rgba(223, 202, 155, 0.14);
+  margin-top: 24px;
+  padding: 26px 36px 24px;
+  background: transparent;
+  border-top: none;
+}
+.admin-modal .modal-content .form-actions-right::before {
+  content: "";
+  position: absolute;
+  inset: -22px 0 0 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    rgba(10, 17, 24, 0) 0%,
+    rgba(10, 17, 24, 0.72) 44%,
+    rgba(5, 9, 14, 0.95) 100%
+  );
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, 0.85) 48%,
+    black 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, 0.85) 48%,
+    black 100%
+  );
 }
 .admin-btn.is-dirty-btn {
   box-shadow: 0 0 0 2px rgba(223, 202, 155, 0.35);
