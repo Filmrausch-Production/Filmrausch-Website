@@ -808,6 +808,35 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
             $html .= '<div class="' . implode(' ', $spacerClasses) . '" aria-hidden="true"><span class="cms-spacer-line"></span></div>';
             break;
 
+        case 'customHtml':
+            $embedCode  = trim((string)($content['html'] ?? ''));
+            $embedLabel = trim((string)($content['label'] ?? ''));
+            $embedCls   = implode(' ', array_merge(['cms-custom-html'], $safeClasses));
+
+            if ($embedCode !== '') {
+                if ($isPreview) {
+                    // Im Editor-Canvas keine <script>-Tags ausführen, damit der Page Builder stabil bleibt
+                    $hasScript   = (bool)preg_match('/<script\b/i', $embedCode);
+                    $previewCode = preg_replace('/<script\b[^>]*>.*?<\/script>/is', '', $embedCode);
+                    $badgeTitle  = $embedLabel !== '' ? $embedLabel : 'Custom HTML / Embed';
+                    $html .= '<div class="' . $embedCls . '">'
+                        . '<div style="font-size: 0.72rem; color: var(--gold); opacity: 0.85; margin-bottom: 6px; letter-spacing: 0.6px; text-transform: uppercase;">&lt;/&gt; '
+                        . htmlspecialchars($badgeTitle, ENT_QUOTES, 'UTF-8')
+                        . ($hasScript ? ' · Script wird in der Live-Vorschau ausgeführt' : '')
+                        . '</div>'
+                        . $previewCode
+                        . '</div>';
+                } else {
+                    $html .= '<div class="' . $embedCls . '">' . $embedCode . '</div>';
+                }
+            } elseif ($isPreview) {
+                $placeholderTitle = $embedLabel !== '' ? $embedLabel : 'Custom HTML / Embed';
+                $html .= '<div style="padding: 22px; text-align: center; border: 1px dashed rgba(223,202,155,0.45); border-radius: 6px; background: rgba(223,202,155,0.04); color: var(--gold); font-size: 0.9rem;">&lt;/&gt; '
+                    . htmlspecialchars($placeholderTitle, ENT_QUOTES, 'UTF-8')
+                    . ' (HTML-, SVG- oder Iframe-Code im Panel rechts einfügen)</div>';
+            }
+            break;
+
         // ==========================================
         // SMART BLOCKS (Komplexe Komponenten)
         // ==========================================

@@ -3,6 +3,7 @@ const componentsList = document.getElementById("componentsList");
 let pageBlocksData = {};
 let globalDbSchema = Object.freeze({});
 let globalCmsPages = Object.freeze([]);
+let globalPresets = [];
 
 const CONTAINER_TYPES = [
   "flex_box",
@@ -490,6 +491,9 @@ const sortableOptions = {
         item,
         evt.to,
       );
+    } else if (item.classList.contains("preset-add-btn")) {
+      const presetId = parseInt(item.getAttribute("data-preset-id") || "0", 10);
+      insertPresetById(presetId, item, evt.to);
     }
   },
 };
@@ -498,8 +502,17 @@ new Sortable(componentsList, {
   group: { name: "shared", pull: "clone", put: false },
   sort: false,
   animation: 150,
-  filter: ".category-header",
+  filter: ".category-header, .presets-list",
 });
+const presetsListEl = document.getElementById("presetsList");
+if (presetsListEl) {
+  new Sortable(presetsListEl, {
+    group: { name: "shared", pull: "clone", put: false },
+    sort: false,
+    animation: 150,
+    filter: ".presets-empty-hint, .preset-delete-btn",
+  });
+}
 new Sortable(canvas, sortableOptions);
 
 document.querySelectorAll(".component-add-btn").forEach((btn) => {
@@ -588,6 +601,7 @@ function createNewBlock(
         <div class="editor-block-overlay">
             <span>${getBlockOverlayTitle(pageBlocksData[blockId])}</span>
             ${collapseBtnHtml}
+            <button type="button" class="admin-btn-outline admin-btn-small" onclick="openSavePresetModal('${blockId}')" title="Als Preset speichern">★</button>
             <button class="admin-btn-outline admin-btn-small" onclick="openBlockEditor('${blockId}')">✎ Bearbeiten</button>
             <button class="admin-btn-delete admin-btn-small" onclick="removeBlock('${blockId}')">✕</button>
         </div>
@@ -2041,6 +2055,7 @@ function renderTree(nodes, targetContainer) {
             <div class="editor-block-overlay">
                 <span>${getBlockOverlayTitle(pageBlocksData[blockId])}</span>
                 ${collapseBtnHtml}
+                <button type="button" class="admin-btn-outline admin-btn-small" onclick="openSavePresetModal('${blockId}')" title="Als Preset speichern">★</button>
                 <button class="admin-btn-outline admin-btn-small" onclick="openBlockEditor('${blockId}')">✎ Bearbeiten</button>
                 <button class="admin-btn-delete admin-btn-small" onclick="removeBlock('${blockId}')">✕</button>
             </div>
@@ -2110,11 +2125,12 @@ async function fetchPageBlocksData() {
 }
 
 async function initPageBuilder() {
-  // Beide Requests parallel starten (spart Latenz), aber garantiert zuerst globalDbSchema setzen,
+  // Alle Requests parallel starten (spart Latenz), aber garantiert zuerst globalDbSchema setzen,
   // bevor renderTree() ausgeführt wird (verhindert jegliche Race-Condition).
   const [, blocksResult] = await Promise.all([
     loadDbSchema(),
     fetchPageBlocksData(),
+    loadPresets(),
   ]);
 
   if (
@@ -2261,5 +2277,216 @@ function openPreviewInNewTab() {
     submitCurrentEditorToPreviewFrame("_blank");
   } else if (selectedVal) {
     window.open(selectedVal, "_blank");
+  }
+}
+
+// ==========================================
+// CUSTOM TOOLS: DEINE PRESETS (VORLAGEN)
+// ==========================================
+
+function buildSingleBlockNode(blockId) {
+  const el = document.getElementById(blockId);
+  const data = pageBlocksData[blockId];
+  if (!el || !data) return null;
+
+  const safeContent =
+    data.content &&
+    typeof data.content === "object" &&
+    !Array.isArray(data.content)
+      ? JSON.parse(JSON.stringify(data.content))
+      : {};
+
+  const node = {
+    compId: data.compId,
+    compName: data.compName,
+    type: data.type,
+    content: safeContent,
+    classes: Array.isArray(data.classes) ? [...data.classes] : [],
+    children: [],
+  };
+
+  if (el.classList.contains("is-container")) {
+    const innerDropzone = document.getElementById(`dropzone_${blockId}`);
+    if (innerDropzone) {
+      node.children = buildTree(innerDropzone);
+    }
+    if (data.type === "carousel") {
+      const infoDropzone = document.getElementById(`dropzone_info_${blockId}`);
+      if (infoDropzone) {
+        node.infoChildren = buildTree(infoDropzone);
+      }
+    }
+  }
+  return node;
+}
+
+async function loadPresets() {
+  try {
+    const res = await fetch("api_presets.php");
+    const json = await res.json();
+    if (json.success && Array.isArray(json.data)) {
+      globalPresets = json.data;
+    } else {
+      globalPresets = [];
+    }
+  } catch (e) {
+    globalPresets = [];
+  }
+  renderPresetsSidebar();
+}
+
+function renderPresetsSidebar() {
+  const container = document.getElementById("presetsList");
+  if (!container) return;
+
+  if (!globalPresets.length) {
+    container.innerHTML =
+      '<p class="presets-empty-hint">Noch keine Presets gespeichert. Klicke bei einem Block auf ★, um ihn als Vorlage zu sichern.</p>';
+    return;
+  }
+
+  container.innerHTML = globalPresets
+    .map(
+      (p) => `
+      <div class="preset-add-btn" data-preset-id="${p.id}" onclick="insertPresetById(${p.id})" title="Klicken oder auf die Leinwand ziehen">
+        <span class="preset-btn-label">
+          <span class="preset-btn-star">★</span>
+          <span>${escapeHtml(p.name)}</span>
+        </span>
+        <button type="button" class="preset-delete-btn" onclick="deletePreset(${p.id}, event)" title="Preset löschen">✕</button>
+      </div>
+    `,
+    )
+    .join("");
+}
+
+function insertPresetById(presetId, replaceElement = null, targetContainer = canvas) {
+  const preset = globalPresets.find((p) => Number(p.id) === Number(presetId));
+  if (!preset || !preset.node) {
+    if (replaceElement && replaceElement.parentNode) replaceElement.remove();
+    return;
+  }
+
+  // Tiefe Kopie anlegen, damit Änderungen das gespeicherte Preset im Speicher nicht verändern
+  const clonedNode = JSON.parse(JSON.stringify(preset.node));
+  const tempHost = document.createElement("div");
+  renderTree([clonedNode], tempHost);
+  const insertedEl = tempHost.firstElementChild;
+
+  if (!insertedEl) {
+    if (replaceElement && replaceElement.parentNode) replaceElement.remove();
+    return;
+  }
+
+  canvas.classList.remove("is-empty");
+
+  if (replaceElement && replaceElement.parentNode) {
+    replaceElement.parentNode.replaceChild(insertedEl, replaceElement);
+  } else {
+    targetContainer.appendChild(insertedEl);
+  }
+
+  if (insertedEl.id) {
+    refreshSubtreePreviews(insertedEl.id);
+    const parentLoop = findParentQueryLoop(insertedEl.id);
+    if (parentLoop) {
+      updateQueryLoopClones(parentLoop.loopBlockId);
+    }
+    openBlockEditor(insertedEl.id);
+  }
+}
+
+function openSavePresetModal(blockId) {
+  const modal = document.getElementById("savePresetModal");
+  const idInput = document.getElementById("spBlockId");
+  const nameInput = document.getElementById("spName");
+  const data = pageBlocksData[blockId];
+  if (!modal || !idInput || !nameInput || !data) return;
+
+  idInput.value = blockId;
+  nameInput.value = data.compName ? `${data.compName}-Vorlage` : "";
+  modal.classList.add("active");
+  setTimeout(() => {
+    nameInput.focus();
+    nameInput.select();
+  }, 50);
+}
+
+function closeSavePresetModal() {
+  const modal = document.getElementById("savePresetModal");
+  if (modal) modal.classList.remove("active");
+}
+
+(function bindSavePresetBackdrop() {
+  const modal = document.getElementById("savePresetModal");
+  if (modal) {
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) closeSavePresetModal();
+    });
+  }
+})();
+
+async function confirmSavePreset() {
+  const blockId = document.getElementById("spBlockId")?.value || "";
+  const nameInput = document.getElementById("spName");
+  const saveBtn = document.getElementById("spSaveBtn");
+  const name = (nameInput?.value || "").trim();
+  if (!blockId || !name) return;
+
+  const node = buildSingleBlockNode(blockId);
+  if (!node) return;
+
+  const oldText = saveBtn ? saveBtn.innerText : "";
+  if (saveBtn) {
+    saveBtn.innerText = "Speichert…";
+    saveBtn.disabled = true;
+  }
+
+  try {
+    const res = await fetch("api_presets.php", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "save", name: name, node: node }),
+    });
+    const json = await res.json();
+    if (json.success && json.preset) {
+      globalPresets.push(json.preset);
+      globalPresets.sort((a, b) => a.name.localeCompare(b.name, "de"));
+      renderPresetsSidebar();
+      closeSavePresetModal();
+    } else {
+      alert(json.message || "Fehler beim Speichern des Presets.");
+    }
+  } catch (e) {
+    alert("Netzwerkfehler beim Speichern des Presets.");
+  } finally {
+    if (saveBtn) {
+      saveBtn.innerText = oldText || "★ Preset speichern";
+      saveBtn.disabled = false;
+    }
+  }
+}
+
+async function deletePreset(presetId, event) {
+  if (event) event.stopPropagation();
+  const preset = globalPresets.find((p) => Number(p.id) === Number(presetId));
+  const label = preset ? `"${preset.name}"` : "dieses Preset";
+  if (!confirm(`Preset ${label} wirklich dauerhaft löschen?`)) return;
+
+  try {
+    const res = await fetch("api_presets.php", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "delete", id: presetId }),
+    });
+    const json = await res.json();
+    if (json.success) {
+      globalPresets = globalPresets.filter((p) => Number(p.id) !== Number(presetId));
+      renderPresetsSidebar();
+    } else {
+      alert(json.message || "Fehler beim Löschen.");
+    }
+  } catch (e) {
+    alert("Netzwerkfehler beim Löschen.");
   }
 }

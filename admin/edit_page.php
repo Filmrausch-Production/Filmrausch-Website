@@ -55,7 +55,7 @@ foreach ($allComponents as $comp) {
 
     if (in_array($type, ['section', 'flex_box', 'grid', 'carousel', 'queryLoop', 'popup'])) {
         $containers[] = $comp;
-    } elseif (in_array($type, ['contactForm', 'projectCard', 'projectCredits', 'video', 'gallery'])) {
+    } elseif (in_array($type, ['contactForm', 'projectCard', 'projectCredits', 'video', 'gallery', 'customHtml'])) {
         $smartBlocks[] = $comp;
     } else {
         $atoms[] = $comp;
@@ -167,7 +167,10 @@ include 'includes/admin_header.php';
                     <div class="category-header">Smart Blocks</div>
                     <?php renderSidebarButtons($smartBlocks); ?>
 
-                    <div class="category-header" style="margin-top: 40px; color: var(--gold);">Deine Presets</div>
+                    <div class="category-header" style="margin-top: 32px; color: var(--gold);">Deine Presets</div>
+                    <div id="presetsList" class="presets-list">
+                        <p class="presets-empty-hint">Noch keine Presets gespeichert. Klicke bei einem Block auf ★, um ihn als Vorlage zu sichern.</p>
+                    </div>
                 </div>
             </div>
 
@@ -185,7 +188,8 @@ include 'includes/admin_header.php';
 
                 <div class="properties-footer" style="display: flex; flex-direction: column; gap: 8px;">
                     <button type="button" class="admin-btn" style="width: 100%;" onclick="saveBlockData()">Vorschau aktualisieren</button>
-                    <button type="button" class="admin-btn-outline" style="width: 100%;" onclick="closeBlockEditor()">+ Weiteren Block</button>
+                    <button type="button" class="admin-btn-outline" style="width: 100%;" onclick="openSavePresetModal(document.getElementById('currentEditBlockId').value)">★ Als Preset speichern</button>
+                    <button type="button" class="admin-btn-secondary" style="width: 100%;" onclick="closeBlockEditor()">+ Weiteren Block</button>
                 </div>
             </div>
 
@@ -207,6 +211,29 @@ include 'includes/admin_header.php';
         <input type="hidden" name="tree_json" id="previewInputTreeJson" value="[]">
     </form>
 
+</div>
+
+<!-- MODAL: BLOCK ALS PRESET SPEICHERN -->
+<div class="admin-modal" id="savePresetModal" role="dialog" aria-modal="true" aria-labelledby="savePresetModalTitle">
+    <div class="modal-content modal-sm">
+        <button type="button" class="modal-close" onclick="closeSavePresetModal()" aria-label="Schließen">✕</button>
+        <h2 id="savePresetModalTitle" class="admin-page-title">Als Preset speichern</h2>
+        <p class="td-muted" style="margin-top: 8px; margin-bottom: 20px;">
+            Speichere diesen Baustein (inklusive aller enthaltenen Unter-Blöcke und Einstellungen) als wiederverwendbare Vorlage für alle Seiten.
+        </p>
+
+        <form id="savePresetForm" onsubmit="event.preventDefault(); confirmSavePreset();">
+            <input type="hidden" id="spBlockId" value="">
+            <div class="admin-form-group">
+                <label class="admin-label" for="spName">Name des Presets *</label>
+                <input type="text" id="spName" class="admin-input" placeholder="z. B. Behind the Lens (Split-Grid)" maxlength="120" required>
+            </div>
+            <div class="form-actions-right mt-30">
+                <button type="button" class="admin-btn-secondary" onclick="closeSavePresetModal()">Abbrechen</button>
+                <button type="submit" class="admin-btn" id="spSaveBtn">★ Preset speichern</button>
+            </div>
+        </form>
+    </div>
 </div>
 
 <!-- EINHEITLICHES SEITENEINSTELLUNGS-MODAL -->

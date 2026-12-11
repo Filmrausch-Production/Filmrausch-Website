@@ -1011,3 +1011,79 @@ body.is-dragging .editor-dropzone.sortable-dragover {
   pointer-events: auto;
   box-shadow: none;
 }
+
+/* === CUSTOM TOOLS: DEINE PRESETS IN DER SEITENLEISTE === */
+.presets-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.presets-empty-hint {
+  font-size: 0.78rem;
+  color: rgba(255, 255, 255, 0.42);
+  line-height: 1.45;
+  font-style: italic;
+  margin: 4px 0 0;
+}
+
+.preset-add-btn {
+  background: rgba(223, 202, 155, 0.05);
+  border: 1px solid rgba(223, 202, 155, 0.22);
+  color: var(--white);
+  padding: 10px 12px;
+  border-radius: 5px;
+  cursor: grab;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.86rem;
+  transition: all 0.2s ease;
+}
+
+.preset-add-btn:hover {
+  border-color: var(--gold);
+  background: rgba(223, 202, 155, 0.12);
+}
+
+.preset-add-btn:active {
+  cursor: grabbing;
+}
+
+.preset-btn-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preset-btn-star {
+  color: var(--gold);
+  flex-shrink: 0;
+}
+
+.preset-delete-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  color: rgba(255, 255, 255, 0.35);
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  font-size: 0.78rem;
+  transition: all 0.2s ease;
+}
+
+.preset-delete-btn:hover {
+  color: #ff7675;
+  border-color: rgba(231, 76, 60, 0.45);
+  background: rgba(231, 76, 60, 0.12);
+}
