@@ -2,3 +2,21 @@
 DirectoryIndex index.php
 Options -Indexes
 #KONSOLEH AREA END - PLEASE ADD MANUAL CHANGES BELOW
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Internen includes-Ordner vor direktem Browser-Zugriff schützen
+    RewriteRule ^includes/ - [F,L]
+
+    # Bestehende Dateien, Ordner sowie Backend-, Asset- und Upload-Pfade direkt ausliefern
+    RewriteCond %{REQUEST_FILENAME} -f [OR]
+    RewriteCond %{REQUEST_FILENAME} -d [OR]
+    RewriteCond %{REQUEST_URI} ^/(admin|assets|uploads)(/|$) [NC]
+    RewriteRule ^ - [L]
+
+    # Alle übrigen sauberen URLs (z. B. /testseite-1, /screening-room) an den CMS-Router übergeben
+    RewriteRule ^(.+?)/?$ page.php?slug=$1 [QSA,L]
+</IfModule>
+
+ErrorDocument 404 /page.php

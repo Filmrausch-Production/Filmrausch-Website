@@ -1,5 +1,14 @@
-<?php $is_home = true; ?>
-<?php include('includes/header.php'); ?>
+<?php
+require_once __DIR__ . '/includes/cms_page_loader.php';
+/** @var PDO|null $pdo */
+$pdo = $pdo ?? null;
+// Sobald eine CMS-Seite mit Slug "home" veröffentlicht (Online) ist, übernimmt das CMS automatisch die Startseite!
+if (renderCmsPageBySlug($pdo, 'home', false)) {
+    exit;
+}
+$is_home = true;
+?>
+<?php include __DIR__ . '/includes/header.php'; ?>
 
 <!-- FRAME 01 -->
 <section class="frame" id="frame-1">

@@ -228,6 +228,10 @@ include 'includes/admin_header.php';
                                 </td>
                                 <td class="actions td-right">
                                     <div class="table-action-group">
+                                        <?php if ($p['is_visible']): ?>
+                                            <?php $liveHref = ($p['slug'] === 'home') ? '../' : ('../' . rawurlencode((string)$p['slug'])); ?>
+                                            <a href="<?php echo htmlspecialchars($liveHref, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener noreferrer" class="admin-btn-outline admin-btn-small" onclick="event.stopPropagation();" title="Veröffentlichte Live-Seite im neuen Tab öffnen">↗ Live</a>
+                                        <?php endif; ?>
                                         <a href="edit_page.php?id=<?php echo (int)$p['id']; ?>&amp;preview=1" class="admin-btn-outline admin-btn-small" onclick="event.stopPropagation();" title="Seite in der Live-Vorschau testen">👁️ Vorschau</a>
                                         <button type="button" class="admin-btn-outline admin-btn-small" onclick="event.stopPropagation(); openUnifiedPageModal(<?php echo (int)$p['id']; ?>)">⚙️ Einstellungen</button>
                                         <button type="button" class="admin-btn-delete admin-btn-small" onclick="event.stopPropagation(); deletePage(<?php echo (int)$p['id']; ?>)">Löschen</button>
