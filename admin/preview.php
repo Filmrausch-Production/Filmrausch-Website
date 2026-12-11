@@ -78,6 +78,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tree_json'])) {
 // Steuert in includes/header.php die Body-Klassen ('page-home' vs. 'page-sub', Navbar-Modus) sowie SEO-Tags
 $is_home             = (bool)$use_frames;
 $hide_navbar_on_top  = (bool)$hide_navbar_on_top;
+$is_admin_preview    = true;
 $page_title_override = $pageContext['title'] !== '' ? $pageContext['title'] : 'Live-Vorschau';
 $base_path           = '../';
 

@@ -101,14 +101,10 @@ function renderCmsPageBySlug(?PDO $pdo, string $slug, bool $allowAdminDraft = tr
         $page_seo['noindex'] = 1;
     }
 
-    include __DIR__ . '/header.php';
+    $cms_current_page_id = (int)$page['id'];
+    $cms_is_draft_view   = $isAdminView;
 
-    if ($isAdminView) {
-        echo '<div style="position: fixed; bottom: 20px; left: 20px; z-index: 5500; background: rgba(10, 17, 24, 0.94); border: 1px solid rgba(223, 202, 155, 0.5); color: var(--gold); padding: 10px 16px; border-radius: 6px; font-size: 0.82rem; backdrop-filter: blur(8px); box-shadow: 0 10px 30px rgba(0,0,0,0.6);">'
-            . '🔒 <strong>Entwurfs-Ansicht</strong> (nur für dich als Admin sichtbar) · '
-            . '<a href="/admin/edit_page.php?id=' . (int)$page['id'] . '" style="color: var(--white); text-decoration: underline;">Im Builder öffnen</a>'
-            . '</div>';
-    }
+    include __DIR__ . '/header.php';
 
     echo '<main class="cms-page-content">';
     if (is_array($tree) && !empty($tree)) {

@@ -68,6 +68,18 @@ if (!empty($rawOgImage)) {
     }
 }
 $twitterCardType = $ogImageUrl !== '' ? 'summary_large_image' : 'summary';
+
+// Leichtgewichtiger Admin-Check vor HTML-Ausgabe (nur wenn Admin-Session-Cookie existiert)
+$is_logged_in_admin = false;
+if (!empty($_COOKIE['FR_ADMIN_SESS'])) {
+    if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+        session_name('FR_ADMIN_SESS');
+        @session_start();
+    }
+    $is_logged_in_admin = !empty($_SESSION['admin_logged_in'])
+        && $_SESSION['admin_logged_in'] === true
+        && !empty($_SESSION['admin_user_id']);
+}
 ?>
 <!DOCTYPE html>
 <html lang="de">
