@@ -2930,6 +2930,17 @@ section.has-bg-image > * {
   display: block;
 }
 
+.fr-vp-fs-btn .icon-fs-exit,
+.fr-video-player:fullscreen .fr-vp-fs-btn .icon-fs-enter,
+.fr-video-player.is-fullscreen .fr-vp-fs-btn .icon-fs-enter {
+  display: none;
+}
+
+.fr-video-player:fullscreen .fr-vp-fs-btn .icon-fs-exit,
+.fr-video-player.is-fullscreen .fr-vp-fs-btn .icon-fs-exit {
+  display: block;
+}
+
 .fr-vp-time {
   font-family: var(--font-body);
   font-size: 0.78rem;

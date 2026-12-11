@@ -919,6 +919,14 @@ initCmsPopups();
             });
         }
         if (fsBtn) {
+            const syncFsState = () => {
+                const isFs = (document.fullscreenElement === root) || (document.webkitFullscreenElement === root);
+                root.classList.toggle('is-fullscreen', isFs);
+                fsBtn.setAttribute('aria-label', isFs ? 'Vollbild verlassen' : 'Vollbild');
+            };
+            document.addEventListener('fullscreenchange', syncFsState);
+            document.addEventListener('webkitfullscreenchange', syncFsState);
+
             fsBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 if (document.fullscreenElement === root) {
