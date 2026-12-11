@@ -29,6 +29,39 @@ if ($page_id > 0 && isset($pdo) && $pdo instanceof PDO) {
 }
 
 // =========================================================================
+// SPEZIAL-MODUS: SECTION-HINTERGRUND (BILD / VIDEO) FÜR DEN CANVAS AUFLÖSEN
+// =========================================================================
+if (($data['action'] ?? '') === 'resolve_section_bg') {
+    header('Content-Type: application/json; charset=utf-8');
+    $bgMediaId   = $data['bg_media_id'] ?? null;
+    $rawVideoUrl = trim((string)($data['bg_video_url'] ?? ''));
+    $bgImageUrl  = '';
+
+    if (!empty($bgMediaId) && is_numeric($bgMediaId) && isset($pdo) && $pdo instanceof PDO) {
+        $bgMedia = get_media($pdo, (int)$bgMediaId);
+        if ($bgMedia && !empty($bgMedia['filename'])) {
+            $bgImageUrl = '../uploads/media/' . $bgMedia['filename'];
+        }
+    }
+
+    $videoInfo = $rawVideoUrl !== ''
+        ? parseVideoProvider($rawVideoUrl)
+        : ['provider' => 'none', 'id' => '', 'hash' => '', 'src' => ''];
+
+    if ($bgImageUrl === '' && $videoInfo['provider'] === 'youtube' && $videoInfo['id'] !== '') {
+        $bgImageUrl = 'https://i.ytimg.com/vi/' . $videoInfo['id'] . '/hqdefault.jpg';
+    }
+
+    echo json_encode([
+        'success'        => true,
+        'bg_image_url'   => $bgImageUrl,
+        'video_provider' => $videoInfo['provider'],
+        'video_src'      => $videoInfo['src'],
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+// =========================================================================
 // SPEZIAL-MODUS: QUERY-LOOP MEHRFACH-VORSCHAU (Datensätze #2 bis #N rendern)
 // =========================================================================
 if (($data['action'] ?? '') === 'preview_query_loop') {

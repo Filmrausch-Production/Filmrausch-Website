@@ -404,6 +404,35 @@ body.is-live-preview-mode .admin-sidebar {
   border-radius: 4px;
 }
 
+.editor-section-bg-video {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  object-fit: cover;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  margin: 0 !important;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.editor-section-bg-badge {
+  position: absolute;
+  bottom: 10px;
+  right: 12px;
+  z-index: 3;
+  padding: 4px 10px;
+  border-radius: 4px;
+  background: rgba(10, 17, 24, 0.86);
+  border: 1px solid rgba(223, 202, 155, 0.42);
+  color: var(--gold);
+  font-size: 0.72rem;
+  letter-spacing: 0.5px;
+  pointer-events: none;
+}
+
 /* Sauberes Verhalten von Editor-Wrappern & Loop-Wiederholungen innerhalb von Flex-Box und Grid */
 .editor-dropzone.grid > .editor-block-wrapper,
 .editor-dropzone.grid > .query-loop-ghost-item,

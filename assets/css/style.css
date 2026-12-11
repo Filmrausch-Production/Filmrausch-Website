@@ -2470,39 +2470,92 @@ body.fr-cinema-open .admin-live-edit-btn {
   fill: var(--white) !important;
 }
 
-/* === SECTION HINTERGRUNDBILD & ABDUNKLUNG === */
-section.has-bg-image {
+/* === SECTION HINTERGRUNDBILD, HINTERGRUND-VIDEO & ABDUNKLUNG === */
+section.has-bg-media,
+section.has-bg-image,
+.editor-dropzone.has-bg-media {
   position: relative;
+  overflow: hidden;
+}
+
+section.has-bg-image,
+.editor-dropzone.has-bg-image {
   background-image: var(--section-bg-img);
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
 }
 
-section.has-bg-image::before {
+section.has-bg-media::before,
+section.has-bg-image::before,
+.editor-dropzone.has-bg-media::before {
   content: "";
   position: absolute;
   inset: 0;
   pointer-events: none;
+  z-index: 1;
+  background: transparent;
+}
+
+section.has-bg-media.overlay-soft::before,
+section.has-bg-image.overlay-soft::before,
+.editor-dropzone.has-bg-media.overlay-soft::before {
+  background: rgba(10, 17, 24, 0.4);
+}
+
+section.has-bg-media.overlay-medium::before,
+section.has-bg-image.overlay-medium::before,
+.editor-dropzone.has-bg-media.overlay-medium::before {
+  background: rgba(10, 17, 24, 0.62);
+}
+
+section.has-bg-media.overlay-dark::before,
+section.has-bg-image.overlay-dark::before,
+.editor-dropzone.has-bg-media.overlay-dark::before {
+  background: rgba(10, 17, 24, 0.82);
+}
+
+section.has-bg-media > *:not(.section-bg-video-layer),
+section.has-bg-image > *:not(.section-bg-video-layer),
+.editor-dropzone.has-bg-media > *:not(.editor-section-bg-video) {
+  position: relative;
+  z-index: 2;
+}
+
+.section-bg-video-layer {
+  position: absolute;
+  inset: 0;
+  z-index: auto;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.section-bg-video-layer .fr-vp-media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   z-index: 0;
   background: transparent;
 }
 
-section.has-bg-image.overlay-soft::before {
-  background: rgba(10, 17, 24, 0.4);
+.section-bg-video-layer .fr-vp-media video,
+.section-bg-video-layer .fr-vp-media iframe {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 177.78vh) !important;
+  height: max(100%, 56.25vw) !important;
+  min-width: 100%;
+  min-height: 100%;
+  transform: translate(-50%, -50%);
+  object-fit: cover;
+  pointer-events: none;
 }
 
-section.has-bg-image.overlay-medium::before {
-  background: rgba(10, 17, 24, 0.62);
-}
-
-section.has-bg-image.overlay-dark::before {
-  background: rgba(10, 17, 24, 0.82);
-}
-
-section.has-bg-image > * {
-  position: relative;
-  z-index: 1;
+.section-bg-video-layer .fr-vp-bg-sound-btn {
+  pointer-events: auto;
+  z-index: 12;
 }
 
 /* === ABSTANDSHALTER & GOLDENE TRENNLINIE === */

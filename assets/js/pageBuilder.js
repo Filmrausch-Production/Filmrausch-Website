@@ -1670,7 +1670,22 @@ function autoSaveBlockData(blockId) {
     }
     const dropzone = document.getElementById(`dropzone_${blockId}`);
     if (dropzone) {
-      dropzone.className = "editor-dropzone " + data.classes.join(" ");
+      const preservedBgClasses =
+        data.type === "section"
+          ? Array.from(dropzone.classList).filter((c) =>
+              [
+                "has-bg-media",
+                "has-bg-image",
+                "has-bg-video",
+                "overlay-soft",
+                "overlay-medium",
+                "overlay-dark",
+              ].includes(c),
+            )
+          : [];
+      dropzone.className =
+        "editor-dropzone " +
+        [...data.classes, ...preservedBgClasses].join(" ").trim();
     }
   }
 
@@ -1987,10 +2002,89 @@ function closeBlockEditor() {
   document.getElementById("panelViewComponents").style.display = "flex";
 }
 
+async function syncSectionBackgroundPreview(blockId) {
+  const data = pageBlocksData[blockId];
+  const dropzone = document.getElementById(`dropzone_${blockId}`);
+  if (!data || data.type !== "section" || !dropzone) return;
+
+  const content = data.content || {};
+  const bgMediaId = content.bg_media_id || "";
+  const bgVideoUrl = String(content.bg_video_url || "").trim();
+  const bgOverlay = String(content.bg_overlay || "").trim();
+
+  // Alte Vorschau-Klassen und Video-/Badge-Helfer sauber zurücksetzen
+  dropzone.classList.remove(
+    "has-bg-media",
+    "has-bg-image",
+    "has-bg-video",
+    "overlay-soft",
+    "overlay-medium",
+    "overlay-dark",
+  );
+  dropzone.style.removeProperty("--section-bg-img");
+  dropzone
+    .querySelectorAll(":scope > .editor-section-bg-video, :scope > .editor-section-bg-badge")
+    .forEach((el) => el.remove());
+
+  if (!bgMediaId && !bgVideoUrl) return;
+
+  try {
+    const res = await fetch("api_preview.php", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "resolve_section_bg",
+        bg_media_id: bgMediaId,
+        bg_video_url: bgVideoUrl,
+      }),
+    });
+    const info = await res.json();
+    if (!info || !info.success) return;
+
+    const hasImg = Boolean(info.bg_image_url);
+    const hasVid = Boolean(info.video_provider && info.video_provider !== "none");
+    if (!hasImg && !hasVid) return;
+
+    dropzone.classList.add("has-bg-media");
+    if (hasImg) {
+      dropzone.classList.add("has-bg-image");
+      dropzone.style.setProperty("--section-bg-img", `url('${info.bg_image_url}')`);
+    }
+    if (hasVid) {
+      dropzone.classList.add("has-bg-video");
+      if (info.video_provider === "mp4" && info.video_src) {
+        const vid = document.createElement("video");
+        vid.className = "editor-section-bg-video";
+        vid.src = info.video_src;
+        vid.autoplay = true;
+        vid.muted = true;
+        vid.loop = true;
+        vid.playsInline = true;
+        dropzone.insertBefore(vid, dropzone.firstChild);
+      }
+      const badge = document.createElement("div");
+      badge.className = "editor-section-bg-badge";
+      const soundHint = content.bg_video_sound ? " · Sound-Button" : "";
+      badge.innerText = `🎬 Hintergrund-Video: ${String(info.video_provider).toUpperCase()}${soundHint}`;
+      dropzone.appendChild(badge);
+    }
+    if (["overlay-soft", "overlay-medium", "overlay-dark"].includes(bgOverlay)) {
+      dropzone.classList.add(bgOverlay);
+    }
+  } catch (err) {
+    console.error("Section BG Preview Error:", err);
+  }
+}
+
 async function updateBlockPreview(blockId) {
   const data = pageBlocksData[blockId];
   const previewContainer = document.getElementById(`preview_${blockId}`);
   if (!data || !previewContainer) return;
+
+  if (data.type === "section") {
+    syncSectionBackgroundPreview(blockId);
+    return;
+  }
 
   const parentLoop =
     data.type !== "queryLoop" ? findParentQueryLoop(blockId) : null;

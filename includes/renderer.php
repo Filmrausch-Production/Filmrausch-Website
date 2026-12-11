@@ -376,23 +376,57 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
         // CONTAINER (Layout-Blöcke)
         // ==========================================
         case 'section':
-            $secClasses = $safeClasses;
-            $secStyle   = '';
-            $bgMediaId  = $content['bg_media_id'] ?? null;
+            $secClasses   = $safeClasses;
+            $secStyle     = '';
+            $bgUrl        = '';
+            $bgMediaId    = $content['bg_media_id'] ?? null;
+            $rawBgVidUrl  = trim((string)($content['bg_video_url'] ?? ''));
+            $bgVideoInfo  = $rawBgVidUrl !== '' ? parseVideoProvider($rawBgVidUrl) : ['provider' => 'none', 'id' => '', 'hash' => '', 'src' => ''];
+            $bgVideoSound = !empty($content['bg_video_sound']) ? '1' : '0';
+
             if (!empty($bgMediaId) && is_numeric($bgMediaId) && $pdoConn !== null) {
                 $bgMedia = get_media($pdoConn, (int)$bgMediaId);
                 if ($bgMedia && !empty($bgMedia['filename'])) {
-                    $bgUrl        = htmlspecialchars('/uploads/media/' . $bgMedia['filename'], ENT_QUOTES, 'UTF-8');
-                    $secClasses[] = 'has-bg-image';
-                    $bgOverlay    = trim((string)($content['bg_overlay'] ?? ''));
-                    if (in_array($bgOverlay, ['overlay-soft', 'overlay-medium', 'overlay-dark'], true)) {
-                        $secClasses[] = $bgOverlay;
-                    }
-                    $secStyle = ' style="--section-bg-img: url(\'' . $bgUrl . '\');"';
+                    $bgUrl = '/uploads/media/' . $bgMedia['filename'];
                 }
             }
+            if ($bgUrl === '' && $bgVideoInfo['provider'] === 'youtube' && $bgVideoInfo['id'] !== '') {
+                $bgUrl = 'https://i.ytimg.com/vi/' . $bgVideoInfo['id'] . '/hqdefault.jpg';
+            }
+
+            $hasBgMedia = ($bgUrl !== '' || $bgVideoInfo['provider'] !== 'none');
+            if ($hasBgMedia) {
+                $secClasses[] = 'has-bg-media';
+                if ($bgUrl !== '') {
+                    $secClasses[] = 'has-bg-image';
+                    $secStyle     = ' style="--section-bg-img: url(\'' . htmlspecialchars($bgUrl, ENT_QUOTES, 'UTF-8') . '\');"';
+                }
+                if ($bgVideoInfo['provider'] !== 'none') {
+                    $secClasses[] = 'has-bg-video';
+                }
+                $bgOverlay = trim((string)($content['bg_overlay'] ?? ''));
+                if (in_array($bgOverlay, ['overlay-soft', 'overlay-medium', 'overlay-dark'], true)) {
+                    $secClasses[] = $bgOverlay;
+                }
+            }
+
             $secClassAttr = !empty($secClasses) ? ' class="' . implode(' ', $secClasses) . '"' : '';
             $html .= '<section' . $secClassAttr . $secStyle . '>';
+            if ($bgVideoInfo['provider'] !== 'none' && !$isPreview) {
+                $html .= '<div class="section-bg-video-layer"'
+                    . ' data-fr-video="1"'
+                    . ' data-provider="' . htmlspecialchars($bgVideoInfo['provider'], ENT_QUOTES, 'UTF-8') . '"'
+                    . ' data-video-id="' . htmlspecialchars($bgVideoInfo['id'], ENT_QUOTES, 'UTF-8') . '"'
+                    . ' data-video-hash="' . htmlspecialchars($bgVideoInfo['hash'], ENT_QUOTES, 'UTF-8') . '"'
+                    . ' data-video-src="' . htmlspecialchars($bgVideoInfo['src'], ENT_QUOTES, 'UTF-8') . '"'
+                    . ' data-mode="background"'
+                    . ' data-show-sound="' . $bgVideoSound . '">'
+                    . '<div class="fr-vp-media"></div>';
+                if ($bgVideoSound === '1') {
+                    $html .= '<button type="button" class="fr-vp-bg-sound-btn">[ Sound An ]</button>';
+                }
+                $html .= '</div>';
+            }
             foreach ($children as $child) {
                 if (is_array($child)) {
                     $html .= renderBlock($child, $current_context, $page_context, $render_options);
