@@ -157,6 +157,58 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     exit;
 }
 
+// === AJAX HANDLER: QUICK-ACTION TOGGLE (Online/Entwurf & Frame-Scrolling) ===
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'toggle_page_setting') {
+    header('Content-Type: application/json; charset=utf-8');
+    $id    = (int)($_POST['id'] ?? 0);
+    $field = (string)($_POST['field'] ?? '');
+
+    if ($id <= 0 || !in_array($field, ['is_visible', 'use_frames'], true)) {
+        echo json_encode(['success' => false, 'message' => 'Ungültige Parameter.']);
+        exit;
+    }
+
+    try {
+        $stmt = $pdo->prepare("SELECT id, slug, is_visible, settings_json FROM pages WHERE id = ? LIMIT 1");
+        $stmt->execute([$id]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            echo json_encode(['success' => false, 'message' => 'Seite nicht gefunden.']);
+            exit;
+        }
+
+        if ($field === 'is_visible') {
+            $newVal = empty($row['is_visible']) ? 1 : 0;
+            $pdo->prepare("UPDATE pages SET is_visible = ? WHERE id = ?")->execute([$newVal, $id]);
+            echo json_encode([
+                'success' => true,
+                'field'   => 'is_visible',
+                'value'   => $newVal,
+                'slug'    => (string)$row['slug'],
+            ], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+
+        $settings = !empty($row['settings_json']) ? (json_decode((string)$row['settings_json'], true) ?: []) : [];
+        if (!is_array($settings)) {
+            $settings = [];
+        }
+        $newVal                 = empty($settings['use_frames']) ? 1 : 0;
+        $settings['use_frames'] = $newVal;
+        $newSettingsJson        = json_encode($settings, JSON_UNESCAPED_UNICODE);
+
+        $pdo->prepare("UPDATE pages SET settings_json = ? WHERE id = ?")->execute([$newSettingsJson, $id]);
+        echo json_encode([
+            'success' => true,
+            'field'   => 'use_frames',
+            'value'   => $newVal,
+        ], JSON_UNESCAPED_UNICODE);
+    } catch (PDOException $e) {
+        echo json_encode(['success' => false, 'message' => 'Datenbankfehler.']);
+    }
+    exit;
+}
+
 // Alle Seiten laden und als Baumstruktur (Hierarchie) sortieren
 $all_pages = $pdo->query("SELECT * FROM pages ORDER BY title ASC")->fetchAll(PDO::FETCH_ASSOC);
 
@@ -214,28 +266,35 @@ include 'includes/admin_header.php';
                                 <td class="td-bold"><?php echo htmlspecialchars($p['title_display']); ?></td>
                                 <td class="td-muted">/<?php echo htmlspecialchars($p['slug']); ?></td>
                                 <td>
-                                    <?php if ($pUseFrames): ?>
-                                        <span class="admin-badge admin-badge-gold">🎞️ Frame-Scroll</span>
-                                    <?php else: ?>
-                                        <span class="td-muted text-sm">Standard</span>
-                                    <?php endif; ?>
+                                    <span class="admin-badge <?php echo $pUseFrames ? 'admin-badge-gold' : 'admin-badge-draft'; ?>"
+                                          style="cursor: pointer; transition: 0.2s;"
+                                          onclick="event.stopPropagation(); togglePageQuickAction(<?php echo (int)$p['id']; ?>, 'use_frames', this)"
+                                          title="Cinematic Frame-Scrolling umschalten">
+                                        <?php echo $pUseFrames ? '🎞️ Frame-Scroll' : 'Standard'; ?>
+                                    </span>
                                 </td>
                                 <td class="status">
-                                    <?php if ($p['is_visible']): ?>
-                                        <span class="admin-badge admin-badge-online">Online</span>
-                                    <?php else: ?>
-                                        <span class="admin-badge admin-badge-draft">Entwurf</span>
-                                    <?php endif; ?>
+                                    <span class="admin-badge <?php echo $p['is_visible'] ? 'admin-badge-online' : 'admin-badge-draft'; ?>"
+                                          style="cursor: pointer; transition: 0.2s;"
+                                          onclick="event.stopPropagation(); togglePageQuickAction(<?php echo (int)$p['id']; ?>, 'is_visible', this)"
+                                          title="Status ändern (Online / Entwurf)">
+                                        <?php echo $p['is_visible'] ? 'Online' : 'Entwurf'; ?>
+                                    </span>
                                     <?php if ($pNoindex): ?>
                                         <span class="admin-badge" style="border: 1px solid rgba(255,255,255,0.2); color: rgba(255,255,255,0.6); margin-left: 4px;" title="Von Suchmaschinen ausgeschlossen (noindex)">noindex</span>
                                     <?php endif; ?>
                                 </td>
                                 <td class="actions td-right">
                                     <div class="table-action-group">
-                                        <?php if ($p['is_visible']): ?>
-                                            <?php $liveHref = ($p['slug'] === 'home') ? '../' : ('../' . rawurlencode((string)$p['slug'])); ?>
-                                            <a href="<?php echo htmlspecialchars($liveHref, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener noreferrer" class="admin-btn-outline admin-btn-small" onclick="event.stopPropagation();" title="Veröffentlichte Live-Seite im neuen Tab öffnen">↗ Live</a>
-                                        <?php endif; ?>
+                                        <?php $liveHref = ($p['slug'] === 'home') ? '../' : ('../' . rawurlencode((string)$p['slug'])); ?>
+                                        <a href="<?php echo htmlspecialchars($liveHref, ENT_QUOTES, 'UTF-8'); ?>"
+                                           target="_blank"
+                                           rel="noopener noreferrer"
+                                           class="admin-btn-outline admin-btn-small"
+                                           data-live-btn="<?php echo (int)$p['id']; ?>"
+                                           style="<?php echo $p['is_visible'] ? '' : 'display: none;'; ?>"
+                                           onclick="event.stopPropagation();"
+                                           title="Veröffentlichte Live-Seite im neuen Tab öffnen">↗ Live</a>
                                         <a href="edit_page.php?id=<?php echo (int)$p['id']; ?>&amp;preview=1" class="admin-btn-outline admin-btn-small" onclick="event.stopPropagation();" title="Seite in der Live-Vorschau testen">👁️ Vorschau</a>
                                         <button type="button" class="admin-btn-outline admin-btn-small" onclick="event.stopPropagation(); openUnifiedPageModal(<?php echo (int)$p['id']; ?>)">⚙️ Einstellungen</button>
                                         <button type="button" class="admin-btn-delete admin-btn-small" onclick="event.stopPropagation(); deletePage(<?php echo (int)$p['id']; ?>)">Löschen</button>

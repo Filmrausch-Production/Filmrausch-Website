@@ -382,6 +382,50 @@
     }
   });
 
+  window.togglePageQuickAction = async function (pageId, field, badgeEl) {
+    if (!badgeEl || badgeEl.dataset.busy === "1") return;
+    badgeEl.dataset.busy = "1";
+    badgeEl.style.opacity = "0.55";
+
+    const formData = new FormData();
+    formData.append("action", "toggle_page_setting");
+    formData.append("id", pageId);
+    formData.append("field", field);
+
+    try {
+      const res = await fetch("manage_pages.php", {
+        method: "POST",
+        body: formData,
+      });
+      const json = await res.json();
+      if (!json.success) {
+        alert(json.message || "Fehler beim Aktualisieren.");
+        return;
+      }
+
+      const isActive = Number(json.value) === 1;
+      if (field === "is_visible") {
+        badgeEl.classList.toggle("admin-badge-online", isActive);
+        badgeEl.classList.toggle("admin-badge-draft", !isActive);
+        badgeEl.innerText = isActive ? "Online" : "Entwurf";
+
+        const liveBtn = document.querySelector(`[data-live-btn="${pageId}"]`);
+        if (liveBtn) {
+          liveBtn.style.display = isActive ? "" : "none";
+        }
+      } else if (field === "use_frames") {
+        badgeEl.classList.toggle("admin-badge-gold", isActive);
+        badgeEl.classList.toggle("admin-badge-draft", !isActive);
+        badgeEl.innerText = isActive ? "🎞️ Frame-Scroll" : "Standard";
+      }
+    } catch (e) {
+      alert("Verbindungsfehler beim Aktualisieren.");
+    } finally {
+      badgeEl.dataset.busy = "0";
+      badgeEl.style.opacity = "";
+    }
+  };
+
   window.deletePage = function (id) {
     const doDelete = async () => {
       const formData = new FormData();
