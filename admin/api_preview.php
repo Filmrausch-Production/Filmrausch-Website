@@ -99,10 +99,42 @@ if (($data['action'] ?? '') === 'preview_query_loop') {
         }
     }
 
+    // Optionale Filter-Leisten-Vorschau für den Editor-Canvas generieren
+    $filterBarHtml = '';
+    if (!empty($data['show_filter_bar']) && $totalCount > 0) {
+        $filterCol = in_array((string)($data['filter_column'] ?? 'category'), ['category', 'release_year'], true)
+            ? (string)$data['filter_column']
+            : 'category';
+        $allLabel  = trim((string)($data['filter_all_label'] ?? ''));
+        if ($allLabel === '') {
+            $allLabel = 'Alle';
+        }
+        $filterCounts = [];
+        foreach ($rows as $row) {
+            $fVal = trim((string)($row[$filterCol] ?? ''));
+            if ($fVal !== '') {
+                $filterCounts[$fVal] = ($filterCounts[$fVal] ?? 0) + 1;
+            }
+        }
+        if ($filterCol === 'release_year') {
+            krsort($filterCounts, SORT_NUMERIC);
+        } else {
+            uksort($filterCounts, 'strnatcasecmp');
+        }
+
+        $filterBarHtml .= '<div class="cms-filter-bar query-loop-filter-preview" style="pointer-events: none; margin-bottom: 18px;">';
+        $filterBarHtml .= '<span class="cms-filter-pill active">' . htmlspecialchars($allLabel, ENT_QUOTES, 'UTF-8') . ' <span class="cms-filter-count">' . $totalCount . '</span></span>';
+        foreach ($filterCounts as $catLabel => $catCount) {
+            $filterBarHtml .= '<span class="cms-filter-pill">' . htmlspecialchars((string)$catLabel, ENT_QUOTES, 'UTF-8') . ' <span class="cms-filter-count">' . (int)$catCount . '</span></span>';
+        }
+        $filterBarHtml .= '</div>';
+    }
+
     echo json_encode([
-        'success'     => true,
-        'count'       => $totalCount,
-        'clones_html' => $clonesHtml,
+        'success'         => true,
+        'count'           => $totalCount,
+        'clones_html'     => $clonesHtml,
+        'filter_bar_html' => $filterBarHtml,
     ], JSON_UNESCAPED_UNICODE);
     exit;
 }

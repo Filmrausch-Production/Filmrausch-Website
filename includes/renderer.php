@@ -170,7 +170,8 @@ function renderCarouselComponent(
     array $infoHtmlList = [],
     array $currentContext = [],
     array $pageContext = [],
-    bool $isPreview = false
+    bool $isPreview = false,
+    array $slideFilterVals = []
 ): string {
     $rawContent = (isset($carouselNode['content']) && is_array($carouselNode['content']))
         ? $carouselNode['content']
@@ -236,7 +237,10 @@ function renderCarouselComponent(
             $stateClass = 'prev';
         }
 
-        $out .= '<div class="cms-carousel-slide ' . $stateClass . '" data-slide-index="' . $idx . '">'
+        $slideFilterAttr = isset($slideFilterVals[$idx])
+            ? ' data-filter-val="' . htmlspecialchars((string)$slideFilterVals[$idx], ENT_QUOTES, 'UTF-8') . '"'
+            : '';
+        $out .= '<div class="cms-carousel-slide ' . $stateClass . '" data-slide-index="' . $idx . '"' . $slideFilterAttr . '>'
             . $slideHtml
             . '</div>';
     }
@@ -502,6 +506,46 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
                     }
                 }
 
+                // Optionale interaktive Besucher-Filter-Leiste (funktioniert für Grid, Flex-Box UND Karussell!)
+                $showFilterBar = !empty($rawContent['show_filter_bar']);
+                $filterCol     = in_array((string)($rawContent['filter_column'] ?? 'category'), ['category', 'release_year'], true)
+                    ? (string)$rawContent['filter_column']
+                    : 'category';
+                $allLabel      = trim((string)($rawContent['filter_all_label'] ?? ''));
+                if ($allLabel === '') {
+                    $allLabel = 'Alle';
+                }
+
+                $filterCounts = [];
+                if ($showFilterBar) {
+                    foreach ($rows as $row) {
+                        $fVal = trim((string)($row[$filterCol] ?? ''));
+                        if ($fVal !== '') {
+                            $filterCounts[$fVal] = ($filterCounts[$fVal] ?? 0) + 1;
+                        }
+                    }
+                    if ($filterCol === 'release_year') {
+                        krsort($filterCounts, SORT_NUMERIC);
+                    } else {
+                        uksort($filterCounts, 'strnatcasecmp');
+                    }
+                }
+
+                $isFilterActive = ($showFilterBar && !empty($rows));
+                if ($isFilterActive) {
+                    $html .= '<div class="cms-filter-bar" data-cms-filter-bar="1" role="group" aria-label="Inhalte filtern">';
+                    $html .= '<button type="button" class="cms-filter-pill active" data-filter-target="*" aria-pressed="true">'
+                        . htmlspecialchars($allLabel, ENT_QUOTES, 'UTF-8')
+                        . ' <span class="cms-filter-count">' . count($rows) . '</span></button>';
+                    foreach ($filterCounts as $catLabel => $catCount) {
+                        $safeCat = htmlspecialchars((string)$catLabel, ENT_QUOTES, 'UTF-8');
+                        $html .= '<button type="button" class="cms-filter-pill" data-filter-target="' . $safeCat . '" aria-pressed="false">'
+                            . $safeCat
+                            . ' <span class="cms-filter-count">' . (int)$catCount . '</span></button>';
+                    }
+                    $html .= '</div>';
+                }
+
                 // Spezialfall 1: Karussell im Query Loop -> wiederholt Slide-Vorlage & Begleit-Datenfeld synchron
                 if (
                     count($visualChildren) === 1
@@ -523,8 +567,9 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
                         ? $carouselNode['infoChildren']
                         : [];
 
-                    $slidesList = [];
-                    $infoList   = [];
+                    $slidesList      = [];
+                    $infoList        = [];
+                    $slideFilterVals = [];
 
                     foreach ($rows as $row) {
                         $slideItemHtml = '';
@@ -532,6 +577,9 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
                             $slideItemHtml .= renderBlock($sTpl, $row, $page_context, $render_options);
                         }
                         $slidesList[] = $slideItemHtml;
+                        if ($isFilterActive) {
+                            $slideFilterVals[] = trim((string)($row[$filterCol] ?? ''));
+                        }
 
                         if (!empty($infoTemplates)) {
                             $infoItemHtml = '';
@@ -544,48 +592,8 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
                         }
                     }
 
-                    $html .= renderCarouselComponent($carouselNode, $slidesList, $infoList, [], $page_context, $isPreview);
+                    $html .= renderCarouselComponent($carouselNode, $slidesList, $infoList, [], $page_context, $isPreview, $slideFilterVals);
                 } else {
-                    // Optionale interaktive Besucher-Filter-Leiste (z. B. Screening Room nach Kategorie oder Jahr)
-                    $showFilterBar = !empty($rawContent['show_filter_bar']);
-                    $filterCol     = in_array((string)($rawContent['filter_column'] ?? 'category'), ['category', 'release_year'], true)
-                        ? (string)$rawContent['filter_column']
-                        : 'category';
-                    $allLabel      = trim((string)($rawContent['filter_all_label'] ?? ''));
-                    if ($allLabel === '') {
-                        $allLabel = 'Alle';
-                    }
-
-                    $filterCounts = [];
-                    if ($showFilterBar) {
-                        foreach ($rows as $row) {
-                            $fVal = trim((string)($row[$filterCol] ?? ''));
-                            if ($fVal !== '') {
-                                $filterCounts[$fVal] = ($filterCounts[$fVal] ?? 0) + 1;
-                            }
-                        }
-                        if ($filterCol === 'release_year') {
-                            krsort($filterCounts, SORT_NUMERIC);
-                        } else {
-                            uksort($filterCounts, 'strnatcasecmp');
-                        }
-                    }
-
-                    $isFilterActive = ($showFilterBar && !empty($filterCounts));
-                    if ($isFilterActive) {
-                        $html .= '<div class="cms-filter-bar" data-cms-filter-bar="1" role="group" aria-label="Inhalte filtern">';
-                        $html .= '<button type="button" class="cms-filter-pill active" data-filter-target="*" aria-pressed="true">'
-                            . htmlspecialchars($allLabel, ENT_QUOTES, 'UTF-8')
-                            . ' <span class="cms-filter-count">' . count($rows) . '</span></button>';
-                        foreach ($filterCounts as $catLabel => $catCount) {
-                            $safeCat = htmlspecialchars((string)$catLabel, ENT_QUOTES, 'UTF-8');
-                            $html .= '<button type="button" class="cms-filter-pill" data-filter-target="' . $safeCat . '" aria-pressed="false">'
-                                . $safeCat
-                                . ' <span class="cms-filter-count">' . (int)$catCount . '</span></button>';
-                        }
-                        $html .= '</div>';
-                    }
-
                     if (
                         // Spezialfall 2: Grid, Flex-Box oder Section als Anordnungs-Container um alle Einträge
                         count($visualChildren) === 1

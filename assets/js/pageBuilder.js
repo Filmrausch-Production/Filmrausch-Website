@@ -521,7 +521,7 @@ const sortableOptions = {
   ghostClass: "sortable-ghost",
   fallbackOnBody: true,
   swapThreshold: 0.65,
-  filter: ".query-loop-ghost-item, .query-loop-empty-notice",
+  filter: ".query-loop-ghost-item, .query-loop-empty-notice, .query-loop-filter-preview",
 
   onStart: function (evt) {
     document.body.classList.add("is-dragging");
@@ -992,7 +992,7 @@ function clearLoopClonesInDom(loopBlockId) {
   if (!loopRoot) return;
 
   loopRoot
-    .querySelectorAll(".query-loop-ghost-item, .query-loop-empty-notice")
+    .querySelectorAll(".query-loop-ghost-item, .query-loop-empty-notice, .query-loop-filter-preview")
     .forEach((el) => {
       // Nur Elemente entfernen, die zu DIESEM Query Loop gehören (verschachtelte Loops schützen)
       const closestLoop = el.closest(".editor-block-wrapper.is-query-loop");
@@ -1020,6 +1020,9 @@ async function updateQueryLoopClones(loopBlockId) {
       body: JSON.stringify({
         action: "preview_query_loop",
         query_config: loopData.content?.query_config || {},
+        show_filter_bar: loopData.content?.show_filter_bar ? 1 : 0,
+        filter_column: loopData.content?.filter_column || "category",
+        filter_all_label: loopData.content?.filter_all_label || "",
         children: itemTemplates,
         is_carousel: !!isCarouselWrapper,
         page_id: typeof PAGE_ID !== "undefined" ? PAGE_ID : 0,
@@ -1051,6 +1054,16 @@ async function updateQueryLoopClones(loopBlockId) {
 
     // Alte generierte Wiederholungen & Hinweise im gesamten Loop bereinigen
     clearLoopClonesInDom(loopBlockId);
+
+    // Filter-Leisten-Vorschau direkt oben im Query-Loop-Canvas einblenden, wenn aktiviert
+    const loopDropzoneEl = document.getElementById(`dropzone_${loopBlockId}`);
+    if (loopDropzoneEl && result.filter_bar_html) {
+      const fWrap = document.createElement("div");
+      fWrap.innerHTML = result.filter_bar_html;
+      if (fWrap.firstElementChild) {
+        loopDropzoneEl.insertBefore(fWrap.firstElementChild, loopDropzoneEl.firstChild);
+      }
+    }
 
     if (itemTemplates.length === 0) {
       return;

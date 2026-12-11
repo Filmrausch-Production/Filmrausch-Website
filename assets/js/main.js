@@ -366,16 +366,31 @@ function initCmsCarousels() {
         let activeIdx = 0;
         let timer = null;
         let paused = false;
+        let visibleIndices = slides.map((_, i) => i);
 
         function renderState() {
-            const count = slides.length;
+            const visCount = visibleIndices.length;
+            if (visCount === 0) {
+                slides.forEach((s) => {
+                    s.classList.remove('active', 'prev', 'next');
+                    s.classList.add('hidden');
+                });
+                return;
+            }
+            if (!visibleIndices.includes(activeIdx)) {
+                activeIdx = visibleIndices[0];
+            }
+            const posInVis = visibleIndices.indexOf(activeIdx);
+            const nextSlideIdx = visCount > 1 ? visibleIndices[(posInVis + 1) % visCount] : -1;
+            const prevSlideIdx = visCount > 2 ? visibleIndices[(posInVis - 1 + visCount) % visCount] : -1;
+
             slides.forEach((slide, idx) => {
                 slide.classList.remove('active', 'prev', 'next', 'hidden');
                 if (idx === activeIdx) {
                     slide.classList.add('active');
-                } else if (idx === (activeIdx + 1) % count) {
+                } else if (idx === nextSlideIdx) {
                     slide.classList.add('next');
-                } else if (idx === (activeIdx - 1 + count) % count && count > 2) {
+                } else if (idx === prevSlideIdx) {
                     slide.classList.add('prev');
                 } else {
                     slide.classList.add('hidden');
@@ -383,6 +398,7 @@ function initCmsCarousels() {
             });
 
             dots.forEach((dot, idx) => {
+                dot.style.display = visibleIndices.includes(idx) ? '' : 'none';
                 dot.classList.toggle('active', idx === activeIdx);
             });
 
@@ -394,11 +410,24 @@ function initCmsCarousels() {
             }
         }
 
+        widget._frApplyCarouselFilter = function (targetLower) {
+            visibleIndices = slides
+                .map((s, idx) => {
+                    const val = (s.getAttribute('data-filter-val') || '').trim().toLowerCase();
+                    return targetLower === '*' || val === targetLower ? idx : -1;
+                })
+                .filter((i) => i !== -1);
+            activeIdx = visibleIndices.length > 0 ? visibleIndices[0] : 0;
+            renderState();
+            startAuto();
+        };
+
         function startAuto() {
             stopAuto();
-            if (autoplay && !paused) {
+            if (autoplay && !paused && visibleIndices.length > 1) {
                 timer = setInterval(() => {
-                    activeIdx = (activeIdx + 1) % slides.length;
+                    const pos = visibleIndices.indexOf(activeIdx);
+                    activeIdx = visibleIndices[(pos + 1) % visibleIndices.length];
                     renderState();
                 }, intervalMs);
             }
@@ -1027,6 +1056,13 @@ initCmsPopups();
                 pill.classList.toggle('active', isActive);
                 pill.setAttribute('aria-pressed', String(isActive));
             });
+
+            // Falls ein 3D-/Flach-Karussell im Query Loop liegt, gezielt dessen Slide-Pool filtern
+            const innerCarousel = loopWrapper.querySelector('[data-cms-carousel="1"]');
+            if (innerCarousel && typeof innerCarousel._frApplyCarouselFilter === 'function') {
+                innerCarousel._frApplyCarouselFilter(targetLower);
+                return;
+            }
 
             items.forEach((item) => {
                 const itemVal = (item.getAttribute('data-filter-val') || '').trim().toLowerCase();
