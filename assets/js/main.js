@@ -678,6 +678,8 @@ initCmsPopups();
         let currentTime = 0;
         let tickTimer = null;
         let hideControlsTimer = null;
+        let revealStreamTimer = null;
+        let hasRevealedOnce = false;
 
         function setProgressUi(cur, dur) {
             currentTime = Number(cur) || 0;
@@ -722,7 +724,8 @@ initCmsPopups();
                 if (autoplay) adapter.play();
                 return;
             }
-            root.classList.add('is-started');
+            clearTimeout(revealStreamTimer);
+            root.classList.add('is-loading');
 
             if (provider === 'mp4') {
                 const vid = document.createElement('video');
@@ -739,12 +742,17 @@ initCmsPopups();
 
                 vid.addEventListener('loadedmetadata', () => setProgressUi(vid.currentTime, vid.duration));
                 vid.addEventListener('timeupdate', () => setProgressUi(vid.currentTime, vid.duration));
-                vid.addEventListener('play', () => setPlayingUi(true));
+                vid.addEventListener('play', () => {
+                    root.classList.remove('is-loading', 'is-paused-shield');
+                    root.classList.add('is-started');
+                    hasRevealedOnce = true;
+                    setPlayingUi(true);
+                });
                 vid.addEventListener('pause', () => setPlayingUi(false));
                 vid.addEventListener('ended', () => setPlayingUi(false));
 
                 adapter = {
-                    play: () => vid.play().catch(() => {}),
+                    play: () => vid.play().catch(() => { root.classList.remove('is-loading'); }),
                     pause: () => vid.pause(),
                     seek: (sec) => { vid.currentTime = sec; },
                     setVolume: (v) => { vid.volume = v; vid.muted = v === 0; setMutedUi(vid.muted); },
@@ -788,7 +796,24 @@ initCmsPopups();
                             }, 250);
                         },
                         onStateChange: (e) => {
-                            setPlayingUi(e.data === YT.PlayerState.PLAYING);
+                            if (e.data === YT.PlayerState.PLAYING) {
+                                setPlayingUi(true);
+                                clearTimeout(revealStreamTimer);
+                                const delayMs = hasRevealedOnce ? 240 : 450;
+                                revealStreamTimer = setTimeout(() => {
+                                    if (!isPlaying) return;
+                                    hasRevealedOnce = true;
+                                    root.classList.remove('is-loading', 'is-paused-shield');
+                                    root.classList.add('is-started');
+                                }, delayMs);
+                            } else if (e.data === YT.PlayerState.PAUSED || e.data === YT.PlayerState.ENDED) {
+                                clearTimeout(revealStreamTimer);
+                                setPlayingUi(false);
+                                root.classList.remove('is-loading');
+                                if (mode === 'player') {
+                                    root.classList.add('is-started', 'is-paused-shield');
+                                }
+                            }
                         },
                     },
                 });
@@ -812,6 +837,7 @@ initCmsPopups();
                     },
                     destroy: () => {
                         clearInterval(tickTimer);
+                        clearTimeout(revealStreamTimer);
                         try { ytPlayer.destroy(); } catch (e) {}
                         mediaBox.innerHTML = '';
                     },
@@ -833,12 +859,17 @@ initCmsPopups();
                 const vmPlayer = new Vimeo.Player(iframe);
                 vmPlayer.getDuration().then((d) => setProgressUi(0, d)).catch(() => {});
                 vmPlayer.on('timeupdate', (data) => setProgressUi(data.seconds, data.duration));
-                vmPlayer.on('play', () => setPlayingUi(true));
+                vmPlayer.on('play', () => {
+                    root.classList.remove('is-loading', 'is-paused-shield');
+                    root.classList.add('is-started');
+                    hasRevealedOnce = true;
+                    setPlayingUi(true);
+                });
                 vmPlayer.on('pause', () => setPlayingUi(false));
                 vmPlayer.on('ended', () => setPlayingUi(false));
 
                 adapter = {
-                    play: () => vmPlayer.play().catch(() => {}),
+                    play: () => vmPlayer.play().catch(() => { root.classList.remove('is-loading'); }),
                     pause: () => vmPlayer.pause().catch(() => {}),
                     seek: (sec) => vmPlayer.setCurrentTime(sec).catch(() => {}),
                     setVolume: (v) => { vmPlayer.setVolume(v).catch(() => {}); setMutedUi(v === 0); },
@@ -856,11 +887,13 @@ initCmsPopups();
         function stopAndReset() {
             clearInterval(tickTimer);
             clearTimeout(hideControlsTimer);
+            clearTimeout(revealStreamTimer);
+            hasRevealedOnce = false;
             if (adapter) {
                 adapter.destroy();
                 adapter = null;
             }
-            root.classList.remove('is-started', 'is-playing', 'controls-hidden');
+            root.classList.remove('is-started', 'is-playing', 'controls-hidden', 'is-loading', 'is-paused-shield');
             setProgressUi(0, 0);
         }
         root._frStopVideo = stopAndReset;
