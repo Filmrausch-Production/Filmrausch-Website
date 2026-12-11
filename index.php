@@ -2,6 +2,16 @@
 require_once __DIR__ . '/includes/cms_page_loader.php';
 /** @var PDO|null $pdo */
 $pdo = $pdo ?? null;
+
+// Fallback-Routing für lokalen PHP-Dev-Server (php -S / 127.0.0.1:8080), der .htaccess ignoriert
+$reqPath = trim((string)parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH), '/');
+if ($reqPath !== '' && strtolower($reqPath) !== 'index.php') {
+    if (!renderCmsPageBySlug($pdo, $reqPath, true)) {
+        renderCms404Page();
+    }
+    exit;
+}
+
 // Sobald eine CMS-Seite mit Slug "home" veröffentlicht (Online) ist, übernimmt das CMS automatisch die Startseite!
 if (renderCmsPageBySlug($pdo, 'home', false)) {
     exit;
