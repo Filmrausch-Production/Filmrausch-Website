@@ -134,6 +134,19 @@ function parseVideoProvider(string $url): array
 }
 
 /**
+ * Injiziert ein data-*-Attribut sauber in das erste HTML-Tag eines gerenderten Blocks,
+ * ohne einen zusätzlichen Wrapper-<div> zu erzeugen (schützt CSS Grid & Flex-Box Layouts).
+ */
+function injectDataAttributeOnFirstTag(string $html, string $attrName, string $attrValue): string
+{
+    if (trim($html) === '') {
+        return $html;
+    }
+    $safeAttr = htmlspecialchars($attrValue, ENT_QUOTES, 'UTF-8');
+    return (string)preg_replace('/^(\s*<[a-zA-Z][a-zA-Z0-9_-]*)/', '$1 ' . $attrName . '="' . $safeAttr . '"', $html, 1);
+}
+
+/**
  * Bereinigt ein Array von CSS-Klassennamen sicher für die HTML-Ausgabe.
  */
 function sanitizeBlockClasses(array $classesArray): array
@@ -532,36 +545,88 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
                     }
 
                     $html .= renderCarouselComponent($carouselNode, $slidesList, $infoList, [], $page_context, $isPreview);
-                } elseif (
-                    // Spezialfall 2: Grid, Flex-Box oder Section als Anordnungs-Container um alle Einträge
-                    count($visualChildren) === 1
-                    && in_array($visualChildren[0]['type'] ?? '', $layoutWrapperTypes, true)
-                ) {
-                    $wrapperNode   = $visualChildren[0];
-                    $itemTemplates = [];
-                    foreach ((isset($wrapperNode['children']) && is_array($wrapperNode['children'])) ? $wrapperNode['children'] : [] as $wCh) {
-                        if (!is_array($wCh)) {
-                            continue;
-                        }
-                        if (($wCh['type'] ?? '') === 'popup') {
-                            $popupTemplates[] = $wCh;
-                        } else {
-                            $itemTemplates[] = $wCh;
-                        }
-                    }
-                    $repeatedHtml = '';
-
-                    foreach ($rows as $row) {
-                        foreach ($itemTemplates as $tplChild) {
-                            $repeatedHtml .= renderBlock($tplChild, $row, $page_context, $render_options);
-                        }
-                    }
-
-                    $html .= wrapInLayoutContainer($wrapperNode, $repeatedHtml);
                 } else {
-                    foreach ($rows as $row) {
-                        foreach ($visualChildren as $child) {
-                            $html .= renderBlock($child, $row, $page_context, $render_options);
+                    // Optionale interaktive Besucher-Filter-Leiste (z. B. Screening Room nach Kategorie oder Jahr)
+                    $showFilterBar = !empty($rawContent['show_filter_bar']);
+                    $filterCol     = in_array((string)($rawContent['filter_column'] ?? 'category'), ['category', 'release_year'], true)
+                        ? (string)$rawContent['filter_column']
+                        : 'category';
+                    $allLabel      = trim((string)($rawContent['filter_all_label'] ?? ''));
+                    if ($allLabel === '') {
+                        $allLabel = 'Alle';
+                    }
+
+                    $filterCounts = [];
+                    if ($showFilterBar) {
+                        foreach ($rows as $row) {
+                            $fVal = trim((string)($row[$filterCol] ?? ''));
+                            if ($fVal !== '') {
+                                $filterCounts[$fVal] = ($filterCounts[$fVal] ?? 0) + 1;
+                            }
+                        }
+                        if ($filterCol === 'release_year') {
+                            krsort($filterCounts, SORT_NUMERIC);
+                        } else {
+                            uksort($filterCounts, 'strnatcasecmp');
+                        }
+                    }
+
+                    $isFilterActive = ($showFilterBar && !empty($filterCounts));
+                    if ($isFilterActive) {
+                        $html .= '<div class="cms-filter-bar" data-cms-filter-bar="1" role="group" aria-label="Inhalte filtern">';
+                        $html .= '<button type="button" class="cms-filter-pill active" data-filter-target="*" aria-pressed="true">'
+                            . htmlspecialchars($allLabel, ENT_QUOTES, 'UTF-8')
+                            . ' <span class="cms-filter-count">' . count($rows) . '</span></button>';
+                        foreach ($filterCounts as $catLabel => $catCount) {
+                            $safeCat = htmlspecialchars((string)$catLabel, ENT_QUOTES, 'UTF-8');
+                            $html .= '<button type="button" class="cms-filter-pill" data-filter-target="' . $safeCat . '" aria-pressed="false">'
+                                . $safeCat
+                                . ' <span class="cms-filter-count">' . (int)$catCount . '</span></button>';
+                        }
+                        $html .= '</div>';
+                    }
+
+                    if (
+                        // Spezialfall 2: Grid, Flex-Box oder Section als Anordnungs-Container um alle Einträge
+                        count($visualChildren) === 1
+                        && in_array($visualChildren[0]['type'] ?? '', $layoutWrapperTypes, true)
+                    ) {
+                        $wrapperNode   = $visualChildren[0];
+                        $itemTemplates = [];
+                        foreach ((isset($wrapperNode['children']) && is_array($wrapperNode['children'])) ? $wrapperNode['children'] : [] as $wCh) {
+                            if (!is_array($wCh)) {
+                                continue;
+                            }
+                            if (($wCh['type'] ?? '') === 'popup') {
+                                $popupTemplates[] = $wCh;
+                            } else {
+                                $itemTemplates[] = $wCh;
+                            }
+                        }
+                        $repeatedHtml = '';
+
+                        foreach ($rows as $row) {
+                            $rowFilterVal = $isFilterActive ? trim((string)($row[$filterCol] ?? '')) : '';
+                            foreach ($itemTemplates as $tplChild) {
+                                $renderedItem = renderBlock($tplChild, $row, $page_context, $render_options);
+                                if ($isFilterActive) {
+                                    $renderedItem = injectDataAttributeOnFirstTag($renderedItem, 'data-filter-val', $rowFilterVal);
+                                }
+                                $repeatedHtml .= $renderedItem;
+                            }
+                        }
+
+                        $html .= wrapInLayoutContainer($wrapperNode, $repeatedHtml);
+                    } else {
+                        foreach ($rows as $row) {
+                            $rowFilterVal = $isFilterActive ? trim((string)($row[$filterCol] ?? '')) : '';
+                            foreach ($visualChildren as $child) {
+                                $renderedItem = renderBlock($child, $row, $page_context, $render_options);
+                                if ($isFilterActive) {
+                                    $renderedItem = injectDataAttributeOnFirstTag($renderedItem, 'data-filter-val', $rowFilterVal);
+                                }
+                                $html .= $renderedItem;
+                            }
                         }
                     }
                 }

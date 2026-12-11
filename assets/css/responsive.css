@@ -129,4 +129,14 @@
   .fr-lightbox-overlay {
     padding: 24px 14px;
   }
+
+  .cms-filter-bar {
+    gap: 8px;
+    margin-bottom: 22px;
+  }
+
+  .cms-filter-pill {
+    padding: 7px 13px;
+    font-size: 0.76rem;
+  }
 }

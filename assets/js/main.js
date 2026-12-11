@@ -1001,6 +1001,66 @@ initCmsPopups();
     }, true);
 })();
 
+// === SCREENING-ROOM KATEGORIE-FILTER (QUERY LOOP) ===
+(function () {
+    const filterBars = document.querySelectorAll('[data-cms-filter-bar="1"]');
+    if (filterBars.length === 0) return;
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const initialFilterParam = (urlParams.get('filter') || '').trim().toLowerCase();
+
+    filterBars.forEach((bar) => {
+        const loopWrapper = bar.closest('.query-loop-wrapper');
+        if (!loopWrapper) return;
+
+        const pills = Array.from(bar.querySelectorAll('.cms-filter-pill[data-filter-target]'));
+        const items = Array.from(loopWrapper.querySelectorAll('[data-filter-val]')).filter(
+            (el) => el.closest('.query-loop-wrapper') === loopWrapper
+        );
+
+        function applyFilter(targetVal) {
+            const targetLower = String(targetVal || '*').toLowerCase();
+
+            pills.forEach((pill) => {
+                const pVal = (pill.getAttribute('data-filter-target') || '*').toLowerCase();
+                const isActive = pVal === targetLower;
+                pill.classList.toggle('active', isActive);
+                pill.setAttribute('aria-pressed', String(isActive));
+            });
+
+            items.forEach((item) => {
+                const itemVal = (item.getAttribute('data-filter-val') || '').trim().toLowerCase();
+                const matches = targetLower === '*' || itemVal === targetLower;
+                item.classList.remove('is-filter-reveal');
+                if (matches) {
+                    item.classList.remove('is-filter-hidden');
+                    // Reflow für sanfte Einblend-Animation bei Wechsel
+                    void item.offsetWidth;
+                    item.classList.add('is-filter-reveal');
+                } else {
+                    item.classList.add('is-filter-hidden');
+                }
+            });
+        }
+
+        pills.forEach((pill) => {
+            pill.addEventListener('click', () => {
+                applyFilter(pill.getAttribute('data-filter-target') || '*');
+            });
+        });
+
+        // Optionaler URL-Deep-Link (?filter=Imagefilm)
+        if (initialFilterParam !== '') {
+            const matchingPill = pills.find(
+                (p) => (p.getAttribute('data-filter-target') || '').trim().toLowerCase() === initialFilterParam
+            );
+            if (matchingPill) {
+                applyFilter(matchingPill.getAttribute('data-filter-target'));
+            }
+        }
+    });
+})();
+
 function handleSwipe() {
     const threshold = 40; 
     if (touchEndX < touchStartX - threshold) {
