@@ -753,10 +753,31 @@ input[type="checkbox"].admin-toggle-slider:checked::before {
 }
 #unsavedChangesModal .modal-content {
   max-width: 540px;
-  padding: 32px 34px;
+  padding: 32px 34px 0;
 }
-#unsavedChangesModal .form-actions-right {
-  margin-top: 26px;
+#unsavedChangesModal .modal-content .form-actions-right {
+  margin-left: -34px;
+  margin-right: -34px;
+  padding: 18px 34px 24px;
+  margin-top: 24px;
+}
+
+/* Alle Speichern-/Senden-Leisten in Admin-Modals dauerhaft unten sichtbar (Sticky Footer) */
+.admin-modal .modal-content:has(.form-actions-right) {
+  padding-bottom: 0;
+}
+.admin-modal .modal-content .form-actions-right {
+  position: sticky;
+  bottom: 0;
+  z-index: 15;
+  margin-left: -36px;
+  margin-right: -36px;
+  margin-top: 28px;
+  padding: 18px 36px 24px;
+  background: rgba(10, 17, 24, 0.96);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-top: 1px solid rgba(223, 202, 155, 0.14);
 }
 .admin-btn.is-dirty-btn {
   box-shadow: 0 0 0 2px rgba(223, 202, 155, 0.35);

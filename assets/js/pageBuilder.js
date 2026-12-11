@@ -498,12 +498,16 @@ const sortableOptions = {
   },
 };
 
-new Sortable(componentsList, {
-  group: { name: "shared", pull: "clone", put: false },
-  sort: false,
-  animation: 150,
-  filter: ".category-header, .presets-list",
-});
+document
+  .querySelectorAll("#componentsList .component-group-body:not(.presets-list)")
+  .forEach((groupBody) => {
+    new Sortable(groupBody, {
+      group: { name: "shared", pull: "clone", put: false },
+      sort: false,
+      animation: 150,
+    });
+  });
+
 const presetsListEl = document.getElementById("presetsList");
 if (presetsListEl) {
   new Sortable(presetsListEl, {
@@ -514,6 +518,39 @@ if (presetsListEl) {
   });
 }
 new Sortable(canvas, sortableOptions);
+
+// Einklapp-Zustand der Baustein-Kategorien dauerhaft pro Browser merken
+const PB_COLLAPSE_STORAGE_KEY = "fr_pb_collapsed_groups";
+
+function loadCollapsedComponentGroups() {
+  let collapsed = [];
+  try {
+    collapsed = JSON.parse(localStorage.getItem(PB_COLLAPSE_STORAGE_KEY) || "[]");
+  } catch (e) {
+    collapsed = [];
+  }
+  if (!Array.isArray(collapsed)) return;
+  collapsed.forEach((key) => {
+    const grp = document.querySelector(`.component-group[data-group-key="${key}"]`);
+    if (grp) grp.classList.add("is-collapsed");
+  });
+}
+
+function toggleComponentGroup(groupKey) {
+  const grp = document.querySelector(`.component-group[data-group-key="${groupKey}"]`);
+  if (!grp) return;
+  grp.classList.toggle("is-collapsed");
+
+  const collapsedKeys = Array.from(
+    document.querySelectorAll("#componentsList .component-group.is-collapsed"),
+  )
+    .map((el) => el.getAttribute("data-group-key"))
+    .filter(Boolean);
+  try {
+    localStorage.setItem(PB_COLLAPSE_STORAGE_KEY, JSON.stringify(collapsedKeys));
+  } catch (e) {}
+}
+loadCollapsedComponentGroups();
 
 document.querySelectorAll(".component-add-btn").forEach((btn) => {
   btn.addEventListener("click", function () {
@@ -1865,7 +1902,10 @@ async function updateBlockPreview(blockId) {
 }
 
 function removeBlock(blockId) {
-  if (confirm("Diesen Block wirklich entfernen?")) {
+  const data = pageBlocksData[blockId];
+  const blockLabel = data?.compName ? `„${data.compName}“` : "diesen Block";
+
+  const doRemove = () => {
     const parentLoop = findParentQueryLoop(blockId);
     const wrapperEl = document.getElementById(blockId);
     if (wrapperEl) {
@@ -1889,6 +1929,17 @@ function removeBlock(blockId) {
     if (canvas.children.length === 0) {
       canvas.classList.add("is-empty");
     }
+  };
+
+  if (window.FilmrauschGuard) {
+    window.FilmrauschGuard.confirmAction({
+      title: "Block entfernen",
+      message: `Möchtest du ${blockLabel} (inklusive eventuell enthaltener Unter-Blöcke) wirklich von der Seite entfernen?`,
+      confirmLabel: "Entfernen",
+      onConfirm: doRemove,
+    });
+  } else {
+    doRemove();
   }
 }
 
@@ -2337,6 +2388,8 @@ async function loadPresets() {
 
 function renderPresetsSidebar() {
   const container = document.getElementById("presetsList");
+  const countBadge = document.getElementById("presetsCountBadge");
+  if (countBadge) countBadge.innerText = String(globalPresets.length);
   if (!container) return;
 
   if (!globalPresets.length) {
@@ -2467,26 +2520,40 @@ async function confirmSavePreset() {
   }
 }
 
-async function deletePreset(presetId, event) {
+function deletePreset(presetId, event) {
   if (event) event.stopPropagation();
   const preset = globalPresets.find((p) => Number(p.id) === Number(presetId));
-  const label = preset ? `"${preset.name}"` : "dieses Preset";
-  if (!confirm(`Preset ${label} wirklich dauerhaft löschen?`)) return;
+  const label = preset ? `„${preset.name}“` : "dieses Preset";
 
-  try {
-    const res = await fetch("api_presets.php", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "delete", id: presetId }),
-    });
-    const json = await res.json();
-    if (json.success) {
-      globalPresets = globalPresets.filter((p) => Number(p.id) !== Number(presetId));
-      renderPresetsSidebar();
-    } else {
-      alert(json.message || "Fehler beim Löschen.");
+  const doDelete = async () => {
+    try {
+      const res = await fetch("api_presets.php", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete", id: presetId }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        globalPresets = globalPresets.filter(
+          (p) => Number(p.id) !== Number(presetId),
+        );
+        renderPresetsSidebar();
+      } else {
+        alert(json.message || "Fehler beim Löschen.");
+      }
+    } catch (e) {
+      alert("Netzwerkfehler beim Löschen.");
     }
-  } catch (e) {
-    alert("Netzwerkfehler beim Löschen.");
+  };
+
+  if (window.FilmrauschGuard) {
+    window.FilmrauschGuard.confirmAction({
+      title: "Preset löschen",
+      message: `Möchtest du die gespeicherte Vorlage ${label} wirklich dauerhaft entfernen?`,
+      confirmLabel: "Endgültig löschen",
+      onConfirm: doDelete,
+    });
+  } else {
+    doDelete();
   }
 }

@@ -373,12 +373,8 @@
     }
   });
 
-  window.deletePage = async function (id) {
-    if (
-      confirm(
-        "Seite wirklich löschen? Alle Inhaltsblöcke dieser Seite werden unwiderruflich entfernt.",
-      )
-    ) {
+  window.deletePage = function (id) {
+    const doDelete = async () => {
       const formData = new FormData();
       formData.append("action", "delete_page");
       formData.append("id", id);
@@ -389,10 +385,25 @@
           body: formData,
         });
         const json = await res.json();
-        if (json.success) location.reload();
+        if (json.success) {
+          if (window.FilmrauschGuard) window.FilmrauschGuard.allowNextUnload();
+          location.reload();
+        }
       } catch (e) {
         alert("Fehler beim Löschen.");
       }
+    };
+
+    if (window.FilmrauschGuard) {
+      window.FilmrauschGuard.confirmAction({
+        title: "Seite löschen",
+        message:
+          "Möchtest du diese Seite wirklich löschen? Alle Inhaltsblöcke dieser Seite werden unwiderruflich entfernt.",
+        confirmLabel: "Endgültig löschen",
+        onConfirm: doDelete,
+      });
+    } else {
+      doDelete();
     }
   };
 })();

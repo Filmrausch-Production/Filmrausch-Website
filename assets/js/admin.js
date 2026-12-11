@@ -364,34 +364,36 @@ async function saveProject() {
   }
 }
 
-// === LÖSCHEN LOGIK (mit Server-Cleanup) ===
-async function deleteProject(id) {
-  if (
-    confirm(
-      "Achtung: Möchtest du dieses Projekt inkl. aller Bilder wirklich unwiderruflich löschen?",
-    )
-  ) {
-    const formData = new FormData();
-    formData.append("action", "delete_project");
-    formData.append("id", id);
+// === LÖSCHEN LOGIK (mit eigenem Bestätigungs-Modal) ===
+function deleteProject(id) {
+  window.FilmrauschGuard.confirmAction({
+    title: "Projekt löschen",
+    message:
+      "Möchtest du dieses Projekt wirklich unwiderruflich aus dem Portfolio entfernen? (Deine Bilder in der Medienbibliothek bleiben erhalten.)",
+    confirmLabel: "Endgültig löschen",
+    onConfirm: async () => {
+      const formData = new FormData();
+      formData.append("action", "delete_project");
+      formData.append("id", id);
 
-    try {
-      const response = await fetch("manage_projects.php", {
-        method: "POST",
-        body: formData,
-      });
-      const result = await response.json();
+      try {
+        const response = await fetch("manage_projects.php", {
+          method: "POST",
+          body: formData,
+        });
+        const result = await response.json();
 
-      if (result.success) {
-        location.reload();
-      } else {
-        alert("Fehler beim Löschen: " + result.message);
+        if (result.success) {
+          location.reload();
+        } else {
+          alert("Fehler beim Löschen: " + result.message);
+        }
+      } catch (error) {
+        console.error("Lösch-Fehler:", error);
+        alert("Kritischer Fehler beim Löschen des Projekts.");
       }
-    } catch (error) {
-      console.error("Lösch-Fehler:", error);
-      alert("Kritischer Fehler beim Löschen des Projekts.");
-    }
-  }
+    },
+  });
 }
 
 const formTitle = document.getElementById("formTitle");
@@ -766,35 +768,35 @@ async function updateMediaDetails() {
   }
 }
 
-async function deleteSingleMedia(id, event) {
+function deleteSingleMedia(id, event) {
   event.stopPropagation(); // Verhindert, dass das Bild markiert wird, wenn man das X klickt
-  if (
-    !confirm(
-      "Bild wirklich löschen? Es wird von allen Seiten und Projekten entfernt!",
-    )
-  )
-    return;
+  window.FilmrauschGuard.confirmAction({
+    title: "Bild löschen",
+    message:
+      "Möchtest du dieses Bild wirklich dauerhaft löschen? Es wird von allen Seiten und Projekten entfernt.",
+    confirmLabel: "Endgültig löschen",
+    onConfirm: async () => {
+      const formData = new FormData();
+      formData.append("action", "delete_media");
+      formData.append("id", id);
 
-  const formData = new FormData();
-  formData.append("action", "delete_media");
-  formData.append("id", id);
-
-  try {
-    const res = await fetch("api_media.php", {
-      method: "POST",
-      body: formData,
-    });
-    const json = await res.json();
-    if (json.success) {
-      // Aus der Auswahl entfernen, falls es markiert war
-      selectedMediaIds = selectedMediaIds.filter((selId) => selId !== id);
-      loadMedia();
-    } else {
-      alert(json.message);
-    }
-  } catch (e) {
-    alert("Fehler beim Löschen.");
-  }
+      try {
+        const res = await fetch("api_media.php", {
+          method: "POST",
+          body: formData,
+        });
+        const json = await res.json();
+        if (json.success) {
+          selectedMediaIds = selectedMediaIds.filter((selId) => selId !== id);
+          loadMedia();
+        } else {
+          alert(json.message);
+        }
+      } catch (e) {
+        alert("Fehler beim Löschen.");
+      }
+    },
+  });
 }
 
 function confirmMediaSelection() {
@@ -1044,7 +1046,10 @@ async function toggleProjectStatus(id, field, element) {
 
   function openUnsavedModal(options) {
     const modal = document.getElementById("unsavedChangesModal");
+    const titleEl = document.getElementById("unsavedModalTitle");
     const msgEl = document.getElementById("unsavedModalMessage");
+    const stayBtn = document.getElementById("unsavedStayBtn");
+    const discardBtn = document.getElementById("unsavedDiscardBtn");
     const saveBtn = document.getElementById("unsavedSaveBtn");
     if (!modal) {
       if (confirm(options.message || "Du hast ungespeicherte Änderungen. Trotzdem fortfahren?")) {
@@ -1059,10 +1064,19 @@ async function toggleProjectStatus(id, field, element) {
       onAfterSave: options.onAfterSave || options.onDiscard || null,
     };
 
+    if (titleEl) {
+      titleEl.innerText = options.title || "Ungespeicherte Änderungen";
+    }
     if (msgEl) {
       msgEl.innerText =
         options.message ||
         "Du hast ungespeicherte Änderungen vorgenommen. Wenn du jetzt fortfährst, gehen diese Änderungen verloren.";
+    }
+    if (stayBtn) {
+      stayBtn.innerText = options.cancelLabel || "Hier bleiben";
+    }
+    if (discardBtn) {
+      discardBtn.innerText = options.discardLabel || "Verwerfen";
     }
     if (saveBtn) {
       saveBtn.style.display = typeof pendingAction.onSave === "function" ? "inline-flex" : "none";
@@ -1077,6 +1091,13 @@ async function toggleProjectStatus(id, field, element) {
     const modal = document.getElementById("unsavedChangesModal");
     if (modal) modal.classList.remove("active");
     pendingAction = null;
+  }
+
+  const unsavedModalEl = document.getElementById("unsavedChangesModal");
+  if (unsavedModalEl) {
+    unsavedModalEl.addEventListener("click", (e) => {
+      if (e.target === unsavedModalEl) closeUnsavedModal();
+    });
   }
 
   window.FilmrauschGuard = {
@@ -1098,6 +1119,17 @@ async function toggleProjectStatus(id, field, element) {
     },
     confirmLeave(options) {
       openUnsavedModal(options || {});
+    },
+    confirmAction(options) {
+      const opts = options || {};
+      openUnsavedModal({
+        title: opts.title || "Löschen bestätigen",
+        message: opts.message || "Möchtest du diesen Eintrag wirklich löschen?",
+        cancelLabel: opts.cancelLabel || "Abbrechen",
+        discardLabel: opts.confirmLabel || "Löschen",
+        onDiscard: opts.onConfirm || null,
+        onSave: null,
+      });
     },
     cancel() {
       closeUnsavedModal();

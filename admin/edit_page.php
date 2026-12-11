@@ -62,6 +62,26 @@ foreach ($allComponents as $comp) {
     }
 }
 
+// Logische Workflow-Reihenfolge statt rein alphabetisch
+function sortComponentsByTypeOrder(array &$list, array $typeOrder): void
+{
+    $orderMap = array_flip($typeOrder);
+    usort($list, function ($a, $b) use ($orderMap) {
+        $typeA = json_decode($a['schema_json'], true)['type'] ?? '';
+        $typeB = json_decode($b['schema_json'], true)['type'] ?? '';
+        $posA  = $orderMap[$typeA] ?? 999;
+        $posB  = $orderMap[$typeB] ?? 999;
+        if ($posA === $posB) {
+            return strcmp((string)$a['name'], (string)$b['name']);
+        }
+        return $posA <=> $posB;
+    });
+}
+
+sortComponentsByTypeOrder($containers, ['section', 'grid', 'flex_box', 'carousel', 'queryLoop', 'popup']);
+sortComponentsByTypeOrder($atoms, ['headline', 'text', 'image', 'button', 'spacer']);
+sortComponentsByTypeOrder($smartBlocks, ['projectCard', 'projectCredits', 'video', 'gallery', 'contactForm', 'customHtml']);
+
 function renderSidebarButtons($components)
 {
     foreach ($components as $comp) {
@@ -158,18 +178,44 @@ include 'includes/admin_header.php';
                     <h3 style="margin: 0; color: var(--gold); font-size: 1.05rem;">Bausteine</h3>
                 </div>
                 <div class="properties-body" id="componentsList">
-                    <div class="category-header">Layout &amp; Container</div>
-                    <?php renderSidebarButtons($containers); ?>
+                    <div class="component-group" data-group-key="containers">
+                        <button type="button" class="category-accordion-btn" onclick="toggleComponentGroup('containers')">
+                            <span>Layout &amp; Container <small class="category-count"><?php echo count($containers); ?></small></span>
+                            <span class="category-chevron">▾</span>
+                        </button>
+                        <div class="component-group-body">
+                            <?php renderSidebarButtons($containers); ?>
+                        </div>
+                    </div>
 
-                    <div class="category-header">Basis-Atome</div>
-                    <?php renderSidebarButtons($atoms); ?>
+                    <div class="component-group" data-group-key="atoms">
+                        <button type="button" class="category-accordion-btn" onclick="toggleComponentGroup('atoms')">
+                            <span>Basis-Atome <small class="category-count"><?php echo count($atoms); ?></small></span>
+                            <span class="category-chevron">▾</span>
+                        </button>
+                        <div class="component-group-body">
+                            <?php renderSidebarButtons($atoms); ?>
+                        </div>
+                    </div>
 
-                    <div class="category-header">Smart Blocks</div>
-                    <?php renderSidebarButtons($smartBlocks); ?>
+                    <div class="component-group" data-group-key="smartBlocks">
+                        <button type="button" class="category-accordion-btn" onclick="toggleComponentGroup('smartBlocks')">
+                            <span>Smart Blocks <small class="category-count"><?php echo count($smartBlocks); ?></small></span>
+                            <span class="category-chevron">▾</span>
+                        </button>
+                        <div class="component-group-body">
+                            <?php renderSidebarButtons($smartBlocks); ?>
+                        </div>
+                    </div>
 
-                    <div class="category-header" style="margin-top: 32px; color: var(--gold);">Deine Presets</div>
-                    <div id="presetsList" class="presets-list">
-                        <p class="presets-empty-hint">Noch keine Presets gespeichert. Klicke bei einem Block auf ★, um ihn als Vorlage zu sichern.</p>
+                    <div class="component-group is-presets-group" data-group-key="presets">
+                        <button type="button" class="category-accordion-btn is-gold" onclick="toggleComponentGroup('presets')">
+                            <span>★ Deine Presets <small class="category-count" id="presetsCountBadge">0</small></span>
+                            <span class="category-chevron">▾</span>
+                        </button>
+                        <div class="component-group-body presets-list" id="presetsList">
+                            <p class="presets-empty-hint">Noch keine Presets gespeichert. Klicke bei einem Block auf ★, um ihn als Vorlage zu sichern.</p>
+                        </div>
                     </div>
                 </div>
             </div>

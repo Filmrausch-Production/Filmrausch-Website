@@ -494,6 +494,77 @@ body.is-dragging .editor-dropzone.sortable-dragover {
   margin-top: 0;
 }
 
+/* Einklappbare Baustein-Sektionen in der rechten Seitenleiste */
+.component-group {
+  margin-bottom: 14px;
+}
+
+.component-group.is-presets-group {
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(223, 202, 155, 0.14);
+}
+
+.category-accordion-btn {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 5px;
+  color: rgba(255, 255, 255, 0.72);
+  font-family: var(--font-body);
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  padding: 9px 12px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  transition: all 0.2s ease;
+}
+
+.category-accordion-btn:hover {
+  border-color: rgba(223, 202, 155, 0.35);
+  color: var(--white);
+  background: rgba(223, 202, 155, 0.06);
+}
+
+.category-accordion-btn.is-gold {
+  color: var(--gold);
+  border-color: rgba(223, 202, 155, 0.22);
+}
+
+.category-count {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.category-chevron {
+  font-size: 0.85rem;
+  transition: transform 0.2s ease;
+}
+
+.component-group.is-collapsed .category-chevron {
+  transform: rotate(-90deg);
+}
+
+.component-group.is-collapsed .category-accordion-btn {
+  margin-bottom: 0;
+}
+
+.component-group.is-collapsed .component-group-body {
+  display: none;
+}
+
 body.is-dragging .editor-dropzone {
   background: rgba(255, 255, 255, 0.02);
   border-color: rgba(255, 255, 255, 0.1);
