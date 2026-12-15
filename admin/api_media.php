@@ -16,8 +16,17 @@ $action = $_REQUEST['action'] ?? '';
 
 // === 1. BILD HOCHLADEN ===
 if ($action === 'upload' && $_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!isset($_FILES['file']) || $_FILES['file']['error'] !== UPLOAD_ERR_OK) {
-        echo json_encode(['success' => false, 'message' => 'Upload-Fehler.']);
+    if (!isset($_FILES['file'])) {
+        echo json_encode(['success' => false, 'message' => 'Keine Datei empfangen (evtl. Server-Limit post_max_size überschritten).']);
+        exit;
+    }
+    if ($_FILES['file']['error'] !== UPLOAD_ERR_OK) {
+        $errCode = (int)$_FILES['file']['error'];
+        $maxSize = ini_get('upload_max_filesize') ?: '2M';
+        $errMsg  = ($errCode === UPLOAD_ERR_INI_SIZE || $errCode === UPLOAD_ERR_FORM_SIZE)
+            ? "Datei ist zu groß (Server-Limit: {$maxSize})."
+            : "Upload-Fehler (Code {$errCode}).";
+        echo json_encode(['success' => false, 'message' => $errMsg]);
         exit;
     }
 
@@ -29,12 +38,19 @@ if ($action === 'upload' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         'image/gif'  => ['gif'],
     ];
 
+    // Echte serverseitige Bild-Header-Prüfung (funktioniert mit & ohne ext-fileinfo)
     $detected_mime = '';
     if (function_exists('finfo_open')) {
         $finfo = finfo_open(FILEINFO_MIME_TYPE);
         if ($finfo) {
             $detected_mime = (string)finfo_file($finfo, $file['tmp_name']);
             finfo_close($finfo);
+        }
+    }
+    if ($detected_mime === '' && function_exists('getimagesize')) {
+        $imgInfo = @getimagesize($file['tmp_name']);
+        if (is_array($imgInfo) && !empty($imgInfo['mime'])) {
+            $detected_mime = (string)$imgInfo['mime'];
         }
     }
     if ($detected_mime === '' && function_exists('mime_content_type')) {
