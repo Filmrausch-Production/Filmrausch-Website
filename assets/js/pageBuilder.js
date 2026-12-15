@@ -2273,8 +2273,9 @@ async function savePageBlocks() {
   }
 }
 
-function renderTree(nodes, targetContainer) {
-  nodes.forEach((rawNode) => {
+function renderTree(nodes, targetContainer, replaceElement = null) {
+  const insertedElements = [];
+  nodes.forEach((rawNode, nodeIdx) => {
     // Verknüpfte Presets (Synced Instances) immer frisch mit dem neuesten DB-Stand aus globalPresets abgleichen
     let node = rawNode;
     let linkedPresetId = rawNode.presetId ? Number(rawNode.presetId) : null;
@@ -2360,18 +2361,25 @@ function renderTree(nodes, targetContainer) {
             ${dropzoneHtml}
         `;
 
-    targetContainer.appendChild(wrapper);
+    if (nodeIdx === 0 && replaceElement && replaceElement.parentNode) {
+      replaceElement.parentNode.replaceChild(wrapper, replaceElement);
+    } else {
+      targetContainer.appendChild(wrapper);
+    }
+    insertedElements.push(wrapper);
 
     if (isContainer) {
-      const innerDropzone = document.getElementById(`dropzone_${blockId}`);
-      new Sortable(innerDropzone, sortableOptions);
+      const innerDropzone = wrapper.querySelector(`#dropzone_${blockId}`);
+      if (innerDropzone) {
+        new Sortable(innerDropzone, sortableOptions);
 
-      if (node.children && node.children.length > 0) {
-        renderTree(node.children, innerDropzone);
+        if (node.children && node.children.length > 0) {
+          renderTree(node.children, innerDropzone);
+        }
       }
 
       if (blockType === "carousel") {
-        const infoDropzone = document.getElementById(`dropzone_info_${blockId}`);
+        const infoDropzone = wrapper.querySelector(`#dropzone_info_${blockId}`);
         if (infoDropzone) {
           new Sortable(infoDropzone, sortableOptions);
           if (Array.isArray(node.infoChildren) && node.infoChildren.length > 0) {
@@ -2387,6 +2395,7 @@ function renderTree(nodes, targetContainer) {
 
     updateBlockPreview(blockId);
   });
+  return insertedElements;
 }
 
 async function loadDbSchema() {
@@ -2673,21 +2682,15 @@ function insertPresetById(presetId, replaceElement = null, targetContainer = can
   const clonedNode = JSON.parse(JSON.stringify(preset.node));
   clonedNode.presetId = Number(preset.id);
   clonedNode.presetName = String(preset.name);
-  const tempHost = document.createElement("div");
-  renderTree([clonedNode], tempHost);
-  const insertedEl = tempHost.firstElementChild;
+
+  canvas.classList.remove("is-empty");
+
+  const insertedList = renderTree([clonedNode], targetContainer, replaceElement);
+  const insertedEl = insertedList[0] || null;
 
   if (!insertedEl) {
     if (replaceElement && replaceElement.parentNode) replaceElement.remove();
     return;
-  }
-
-  canvas.classList.remove("is-empty");
-
-  if (replaceElement && replaceElement.parentNode) {
-    replaceElement.parentNode.replaceChild(insertedEl, replaceElement);
-  } else {
-    targetContainer.appendChild(insertedEl);
   }
 
   if (insertedEl.id) {
