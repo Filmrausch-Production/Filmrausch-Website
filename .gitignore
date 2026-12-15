@@ -4,3 +4,5 @@ vendor/
 .DS_Store
 Thumbs.db
 .vs
+php.local.ini
+start-dev.ps1
