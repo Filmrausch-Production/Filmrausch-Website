@@ -75,7 +75,6 @@ video {
 
 .cms-img-backdrop {
   position: relative;
-  isolation: isolate;
   display: block;
   margin: auto;
   max-width: 100%;
@@ -2622,7 +2621,7 @@ section.has-bg-image > *:not(.section-bg-video-layer),
   height: max(100%, 56.25vw) !important;
   min-width: 100%;
   min-height: 100%;
-  transform: translate(-50%, -50%);
+  transform: translate3d(-50%, -50%, 0);
   object-fit: cover;
   pointer-events: none;
 }
