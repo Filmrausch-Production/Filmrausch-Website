@@ -6,8 +6,9 @@ Options -Indexes
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
-    # Internen includes-Ordner vor direktem Browser-Zugriff schützen
-    RewriteRule ^includes/ - [F,L]
+    # Versteckte Dateien (.git, .env, .htaccess) sowie interne PHP-Include-Ordner schützen
+    RewriteRule (^|/)\. - [F,L]
+    RewriteRule ^(includes|admin/includes)/ - [F,L]
 
     # Bestehende Dateien, Ordner sowie Backend-, Asset- und Upload-Pfade direkt ausliefern
     RewriteCond %{REQUEST_FILENAME} -f [OR]
@@ -17,6 +18,34 @@ Options -Indexes
 
     # Alle übrigen sauberen URLs (z. B. /testseite-1, /screening-room) an den CMS-Router übergeben
     RewriteRule ^(.+?)/?$ page.php?slug=$1 [QSA,L]
+</IfModule>
+
+# Security-Header für den Produktivbetrieb (SAMEORIGIN erlaubt die Backend-Live-Vorschau im Iframe)
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+</IfModule>
+
+# Gzip-Kompression für schnellere Ladezeiten
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/plain text/css text/javascript application/javascript application/json image/svg+xml
+</IfModule>
+
+# Browser-Caching für statische Medien & Assets
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType image/jpeg "access plus 6 months"
+    ExpiresByType image/png "access plus 6 months"
+    ExpiresByType image/webp "access plus 6 months"
+    ExpiresByType image/gif "access plus 6 months"
+    ExpiresByType image/svg+xml "access plus 6 months"
+    ExpiresByType video/mp4 "access plus 6 months"
+    ExpiresByType video/webm "access plus 6 months"
+    ExpiresByType text/css "access plus 1 week"
+    ExpiresByType application/javascript "access plus 1 week"
+    ExpiresByType text/javascript "access plus 1 week"
 </IfModule>
 
 ErrorDocument 404 /page.php

@@ -22,14 +22,31 @@ if ($action === 'upload' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $file = $_FILES['file'];
-    $allowed_types = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    $allowed_mimes = [
+        'image/jpeg' => ['jpg', 'jpeg'],
+        'image/png'  => ['png'],
+        'image/webp' => ['webp'],
+        'image/gif'  => ['gif'],
+    ];
 
-    if (!in_array($file['type'], $allowed_types)) {
-        echo json_encode(['success' => false, 'message' => 'Nur JPG, PNG, WEBP und GIF erlaubt.']);
-        exit;
+    $detected_mime = '';
+    if (function_exists('finfo_open')) {
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        if ($finfo) {
+            $detected_mime = (string)finfo_file($finfo, $file['tmp_name']);
+            finfo_close($finfo);
+        }
+    }
+    if ($detected_mime === '' && function_exists('mime_content_type')) {
+        $detected_mime = (string)mime_content_type($file['tmp_name']);
     }
 
     $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+    if (!isset($allowed_mimes[$detected_mime]) || !in_array($ext, $allowed_mimes[$detected_mime], true)) {
+        echo json_encode(['success' => false, 'message' => 'Nur gültige JPG-, PNG-, WEBP- und GIF-Dateien erlaubt.']);
+        exit;
+    }
+
     $original_name = pathinfo($file['name'], PATHINFO_FILENAME);
 
     $clean_name = preg_replace('/[^a-z0-9_-]/', '-', strtolower($original_name));

@@ -124,7 +124,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         if ($e->getCode() == 23000) {
             echo json_encode(['success' => false, 'message' => 'Dieser Titel oder URL-Slug existiert bereits!']);
         } else {
-            echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+            error_log('[Filmrausch manage_projects save] ' . $e->getMessage());
+            echo json_encode(['success' => false, 'message' => 'Datenbankfehler beim Speichern des Projekts.']);
         }
     }
     exit;
@@ -155,7 +156,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         $pdo->prepare("DELETE FROM projects WHERE id = ?")->execute([(int)($_POST['id'] ?? 0)]);
         echo json_encode(['success' => true]);
     } catch (PDOException $e) {
-        echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+        error_log('[Filmrausch manage_projects delete] ' . $e->getMessage());
+        echo json_encode(['success' => false, 'message' => 'Datenbankfehler beim Löschen des Projekts.']);
     }
     exit;
 }
@@ -176,7 +178,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         $stmt->execute([$id]);
         echo json_encode(['success' => true]);
     } catch (PDOException $e) {
-        echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+        error_log('[Filmrausch manage_projects toggle] ' . $e->getMessage());
+        echo json_encode(['success' => false, 'message' => 'Datenbankfehler beim Aktualisieren des Status.']);
     }
     exit;
 }

@@ -32,7 +32,8 @@ if ($method === 'GET') {
         $tree = !empty($row['content_json']) ? json_decode($row['content_json'], true) : [];
         echo json_encode(['success' => true, 'data' => $tree]);
     } catch (Exception $e) {
-        echo json_encode(['success' => false, 'message' => 'Datenbankfehler: ' . $e->getMessage()]);
+        error_log('[Filmrausch api_blocks GET] ' . $e->getMessage());
+        echo json_encode(['success' => false, 'message' => 'Datenbankfehler beim Laden der Blöcke.']);
     }
     exit;
 }
@@ -57,7 +58,8 @@ if ($method === 'POST') {
         
         echo json_encode(['success' => true]);
     } catch (Exception $e) {
-        echo json_encode(['success' => false, 'message' => 'Datenbankfehler: ' . $e->getMessage()]);
+        error_log('[Filmrausch api_blocks POST] ' . $e->getMessage());
+        echo json_encode(['success' => false, 'message' => 'Datenbankfehler beim Speichern der Blöcke.']);
     }
     exit;
 }
