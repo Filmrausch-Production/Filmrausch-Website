@@ -61,32 +61,46 @@ p:last-child {
 img,
 video {
   max-width: 100%;
-  height: 450px;
-  object-fit: cover;
+  height: auto;
   border-radius: 6px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
   display: block;
   margin: auto;
 }
 
+.img-clean {
+  box-shadow: none !important;
+  border-radius: 0 !important;
+}
+
 .img-left {
   float: left;
+  margin: 0 24px 16px 0;
 }
 
 .img-right {
   float: right;
+  margin: 0 0 16px 24px;
+}
+
+.img-xs {
+  width: 20%;
+  height: auto;
 }
 
 .img-sm {
   width: 33.333%;
+  height: auto;
 }
 
 .img-md {
   width: 50%;
+  height: auto;
 }
 
 .img-lg {
   width: 75%;
+  height: auto;
 }
 
 .editor-block-wrapper.is-container > .editor-block-preview {
