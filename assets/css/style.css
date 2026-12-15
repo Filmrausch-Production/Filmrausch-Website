@@ -74,18 +74,30 @@ video {
 }
 
 .cms-img-backdrop {
+  position: relative;
+  isolation: isolate;
   display: block;
   margin: auto;
   max-width: 100%;
   padding: 0;
   border-radius: 6px;
   overflow: hidden;
-  background: var(--img-backdrop-bg, rgba(10, 17, 24, 0.6));
+  background: transparent;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
   box-sizing: border-box;
 }
 
-.cms-img-backdrop.has-backdrop-blur {
+.cms-img-backdrop::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: var(--img-backdrop-bg, rgba(10, 17, 24, 0.6));
+}
+
+.cms-img-backdrop.has-backdrop-blur::before {
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
 }
@@ -95,6 +107,9 @@ video {
   border-radius: 0;
   overflow: visible;
   box-shadow: none;
+}
+
+.cms-img-backdrop.is-edge-fade::before {
   background: radial-gradient(
     ellipse at center,
     var(--img-backdrop-bg, rgba(10, 17, 24, 0.6)) 32%,
@@ -102,12 +117,14 @@ video {
   );
 }
 
-.cms-img-backdrop.is-edge-fade.has-backdrop-blur {
-  mask-image: radial-gradient(ellipse at center, #000 40%, transparent 78%);
-  -webkit-mask-image: radial-gradient(ellipse at center, #000 40%, transparent 78%);
+.cms-img-backdrop.is-edge-fade.has-backdrop-blur::before {
+  mask-image: radial-gradient(ellipse at center, #000 38%, transparent 74%);
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 38%, transparent 74%);
 }
 
 .cms-img-backdrop img {
+  position: relative;
+  z-index: 1;
   width: 100%;
   height: auto;
   max-width: 100%;
