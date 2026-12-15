@@ -797,8 +797,13 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
                     $clampedOpacity = max(0, min(100, $rawOpacity));
                     $alpha          = number_format($clampedOpacity / 100, 2, '.', '');
                     $rgba           = 'rgba(' . $toneRgbMap[$backdropTone] . ', ' . $alpha . ')';
+                    $backdropEdge   = ((string)($content['backdrop_edge'] ?? 'hard') === 'fade') ? 'fade' : 'hard';
+                    $backdropBlur   = !empty($content['backdrop_blur']);
 
-                    $wrapClasses = array_merge(['cms-img-backdrop'], $safeClasses);
+                    $wrapClasses = array_merge(['cms-img-backdrop', 'is-edge-' . $backdropEdge], $safeClasses);
+                    if ($backdropBlur) {
+                        $wrapClasses[] = 'has-backdrop-blur';
+                    }
                     $html .= '<div class="' . implode(' ', $wrapClasses) . '" style="--img-backdrop-bg: ' . $rgba . ';">'
                         . '<img src="' . $src . '" alt="' . $alt . '" loading="lazy">'
                         . '</div>';
