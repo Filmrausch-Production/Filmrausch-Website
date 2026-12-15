@@ -542,8 +542,9 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
 
                 // Optionale interaktive Besucher-Filter-Leiste (funktioniert für Grid, Flex-Box UND Karussell!)
                 $showFilterBar = !empty($rawContent['show_filter_bar']);
-                $filterCol     = in_array((string)($rawContent['filter_column'] ?? 'category'), ['category', 'release_year'], true)
-                    ? (string)$rawContent['filter_column']
+                $rawFilterCol  = (string)($rawContent['filter_column'] ?? 'category');
+                $filterCol     = in_array($rawFilterCol, ['category', 'release_year'], true)
+                    ? $rawFilterCol
                     : 'category';
                 $allLabel      = trim((string)($rawContent['filter_all_label'] ?? ''));
                 if ($allLabel === '') {
