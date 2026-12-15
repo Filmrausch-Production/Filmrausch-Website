@@ -98,18 +98,37 @@ function closeMenu() {
 }
 
 function handleContactClick(e) {
-    const frame5 = document.getElementById('frame-5');
-    if (frame5) {
+    const contactTarget = document.getElementById('frame-5')
+        || document.querySelector('.cms-page-content section:has(.contact-form)')
+        || document.querySelector('.contact-form');
+    if (contactTarget) {
         // Wir sind schon auf der Startseite: Normales Link-Verhalten stoppen und sanft scrollen
         e.preventDefault();
         closeMenu();
-        scrollToFrame('5');
-        // Die URL hübsch machen, ohne die Seite neu zu laden
+        contactTarget.scrollIntoView({ behavior: 'smooth', block: 'center' });
         history.pushState(null, null, '#frame-5');
     }
-    // Wenn wir auf einer Unterseite sind, greift das e.preventDefault() nicht. 
-    // Der Browser wechselt ganz normal zu index.php#frame-5
+    // Wenn wir auf einer Unterseite sind, greift das e.preventDefault() nicht.
 }
+
+// === CMS Scroll-Indicator Klick-Logik ([ Roll Film ] ↓ / [ First Frame ] ↑) ===
+document.querySelectorAll('.cms-scroll-indicator:not(.is-editor-preview)').forEach((btn) => {
+    btn.addEventListener('click', () => {
+        const dir = btn.dataset.scrollDir || 'down';
+        const sections = Array.from(document.querySelectorAll('#main-scroll .cms-page-content > section'));
+        if (!sections.length) return;
+        if (dir === 'up') {
+            sections[0].scrollIntoView({ behavior: 'smooth', block: 'start' });
+            return;
+        }
+        const currentSec = btn.closest('section');
+        const idx = sections.indexOf(currentSec);
+        const nextSec = (idx >= 0 && idx + 1 < sections.length) ? sections[idx + 1] : null;
+        if (nextSec) {
+            nextSec.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    });
+});
 
 function scrollToContact() {
     closeMenu();
@@ -703,7 +722,12 @@ initCmsPopups();
             isMuted = muted;
             root.classList.toggle('is-muted', muted);
             if (bgSoundBtn) {
-                bgSoundBtn.innerText = muted ? '[ Sound An ]' : '[ Sound Aus ]';
+                const spanEl = bgSoundBtn.querySelector('span');
+                if (spanEl) {
+                    spanEl.innerText = muted ? '[ Sound An ]' : '[ Sound Aus ]';
+                } else {
+                    bgSoundBtn.innerText = muted ? '[ Sound An ]' : '[ Sound Aus ]';
+                }
             }
         }
 

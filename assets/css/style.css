@@ -2588,6 +2588,61 @@ section.has-bg-image.overlay-dark::before,
   background: rgba(10, 17, 24, 0.82);
 }
 
+/* Bei Hintergrund-Videos wird wie im Original per Video-Opacity auf Navy abgedunkelt
+   (verhindert Chrome-Compositor-Helligkeitssprünge bei backdrop-filter: blur) */
+section.has-bg-video,
+.editor-dropzone.has-bg-video {
+  background-color: var(--navy);
+}
+
+section.has-bg-video::before,
+.editor-dropzone.has-bg-video::before {
+  background: transparent !important;
+}
+
+section.has-bg-video.overlay-soft .section-bg-video-layer .fr-vp-media,
+.editor-dropzone.has-bg-video.overlay-soft > .editor-section-bg-video {
+  opacity: 0.55;
+}
+
+section.has-bg-video.overlay-medium .section-bg-video-layer .fr-vp-media,
+.editor-dropzone.has-bg-video.overlay-medium > .editor-section-bg-video {
+  opacity: 0.38;
+}
+
+section.has-bg-video.overlay-dark .section-bg-video-layer .fr-vp-media,
+.editor-dropzone.has-bg-video.overlay-dark > .editor-section-bg-video {
+  opacity: 0.2;
+}
+
+/* Letterbox-Trenner (wie Frame 2 der originalen Startseite) */
+section.section-letterbox,
+.editor-dropzone.section-letterbox {
+  height: auto;
+  min-height: 0;
+  padding: 12vh 5%;
+  border-top: 1px solid rgba(223, 202, 155, 0.14);
+  border-bottom: 1px solid rgba(223, 202, 155, 0.14);
+}
+
+/* CMS Scroll-Indicator Baustein */
+button.cms-scroll-indicator {
+  background: transparent;
+  border: none;
+  font-family: var(--font-body);
+}
+
+button.cms-scroll-indicator.is-editor-preview {
+  position: relative;
+  bottom: auto;
+  left: auto;
+  transform: none;
+  margin: 12px auto 0;
+  padding: 6px 14px;
+  border: 1px dashed rgba(223, 202, 155, 0.35);
+  border-radius: 4px;
+}
+
 section.has-bg-media > *:not(.section-bg-video-layer),
 section.has-bg-image > *:not(.section-bg-video-layer),
 .editor-dropzone.has-bg-media > *:not(.editor-section-bg-video) {
@@ -2628,7 +2683,34 @@ section.has-bg-image > *:not(.section-bg-video-layer),
 
 .section-bg-video-layer .fr-vp-bg-sound-btn {
   pointer-events: auto;
-  z-index: 12;
+  z-index: 50;
+  bottom: 118px;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid var(--gold);
+  color: var(--gold);
+  padding: 10px 20px;
+  border-radius: 50px;
+  font-size: 0.85rem;
+  letter-spacing: 1px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.section-bg-video-layer .fr-vp-bg-sound-btn:hover {
+  background: var(--gold);
+  color: var(--navy);
+}
+
+@media (max-width: 768px) {
+  .section-bg-video-layer .fr-vp-bg-sound-btn {
+    bottom: 98px;
+    padding: 8px 16px;
+    font-size: 0.8rem;
+  }
 }
 
 /* === ABSTANDSHALTER & GOLDENE TRENNLINIE === */

@@ -79,7 +79,7 @@ function sortComponentsByTypeOrder(array &$list, array $typeOrder): void
 }
 
 sortComponentsByTypeOrder($containers, ['section', 'grid', 'flex_box', 'carousel', 'queryLoop', 'popup']);
-sortComponentsByTypeOrder($atoms, ['headline', 'text', 'image', 'button', 'spacer']);
+sortComponentsByTypeOrder($atoms, ['headline', 'text', 'image', 'button', 'spacer', 'scrollIndicator']);
 sortComponentsByTypeOrder($smartBlocks, ['projectCard', 'projectCredits', 'video', 'gallery', 'contactForm', 'customHtml']);
 
 function renderSidebarButtons($components)

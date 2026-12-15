@@ -423,9 +423,15 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
                     . ' data-show-sound="' . $bgVideoSound . '">'
                     . '<div class="fr-vp-media"></div>';
                 if ($bgVideoSound === '1') {
-                    $html .= '<button type="button" class="fr-vp-bg-sound-btn">[ Sound An ]</button>';
+                    $html .= '<button type="button" class="fr-vp-bg-sound-btn">'
+                        . '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>'
+                        . '<span>[ Sound An ]</span>'
+                        . '</button>';
                 }
                 $html .= '</div>';
+            }
+            if (!empty($content['bg_intro_mask']) && !$isPreview) {
+                $html .= '<div class="logo-mask" id="intro-mask"></div>';
             }
             foreach ($children as $child) {
                 if (is_array($child)) {
@@ -967,6 +973,20 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
             } elseif ($isPreview) {
                 $html .= '<div style="padding: 24px; text-align: center; border: 1px dashed rgba(223,202,155,0.45); border-radius: 6px; background: rgba(223,202,155,0.04); color: var(--gold); font-size: 0.9rem;">🎞️ Szenenbilder-Galerie (Bilder wählen oder per Magic Link <code>{{gallery_json}}</code> verbinden)</div>';
             }
+            break;
+
+        case 'scrollIndicator':
+            $indLabel = trim((string)($content['label'] ?? 'Next Frame'));
+            if ($indLabel === '') {
+                $indLabel = 'Next Frame';
+            }
+            $indDir      = ((string)($content['direction'] ?? 'down') === 'up') ? 'up' : 'down';
+            $arrowClass  = $indDir === 'up' ? 'arrow-up' : 'arrow-down';
+            $previewCls  = $isPreview ? ' is-editor-preview' : '';
+            $displayText = '[ ' . htmlspecialchars($indLabel, ENT_QUOTES, 'UTF-8') . ' ]';
+            $html .= '<button type="button" class="scroll-indicator ' . $arrowClass . ' cms-scroll-indicator' . $previewCls . '" data-scroll-dir="' . $indDir . '">'
+                . $displayText
+                . '</button>';
             break;
 
         case 'spacer':
