@@ -307,7 +307,8 @@ body.is-live-preview-mode .admin-sidebar {
   min-width: 140px;
 }
 
-.editor-block-wrapper.is-atom:has(> .editor-block-preview > img) {
+.editor-block-wrapper.is-atom:has(> .editor-block-preview > img),
+.editor-block-wrapper.is-atom:has(> .editor-block-preview > .cms-img-backdrop) {
   width: 100%;
 }
 

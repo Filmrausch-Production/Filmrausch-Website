@@ -73,6 +73,27 @@ video {
   border-radius: 0 !important;
 }
 
+.cms-img-backdrop {
+  display: block;
+  margin: auto;
+  max-width: 100%;
+  padding: 18px 24px;
+  border-radius: 10px;
+  background: var(--img-backdrop-bg, rgba(10, 17, 24, 0.6));
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  box-sizing: border-box;
+}
+
+.cms-img-backdrop img {
+  width: 100%;
+  height: auto;
+  max-width: 100%;
+  border-radius: 0;
+  box-shadow: none;
+}
+
 .img-left {
   float: left;
   margin: 0 24px 16px 0;

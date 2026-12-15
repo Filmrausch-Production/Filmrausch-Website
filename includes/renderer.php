@@ -780,9 +780,31 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
             $media_id = $content['media_id'] ?? null;
             $image    = get_media($pdoConn, $media_id);
             if ($image) {
-                $src   = htmlspecialchars('/uploads/media/' . $image['filename'], ENT_QUOTES, 'UTF-8');
-                $alt   = htmlspecialchars((string)($image['alt_text'] ?? ''), ENT_QUOTES, 'UTF-8');
-                $html .= '<img src="' . $src . '" alt="' . $alt . '"' . $classString . ' loading="lazy">';
+                $src          = htmlspecialchars('/uploads/media/' . $image['filename'], ENT_QUOTES, 'UTF-8');
+                $alt          = htmlspecialchars((string)($image['alt_text'] ?? ''), ENT_QUOTES, 'UTF-8');
+                $backdropTone = trim((string)($content['backdrop_tone'] ?? ''));
+                $toneRgbMap   = [
+                    'dark'  => '5, 8, 12',
+                    'navy'  => '10, 17, 24',
+                    'gray'  => '195, 202, 210',
+                    'light' => '255, 255, 255',
+                ];
+
+                if ($backdropTone !== '' && isset($toneRgbMap[$backdropTone])) {
+                    $rawOpacity = isset($content['backdrop_opacity']) && $content['backdrop_opacity'] !== ''
+                        ? (int)$content['backdrop_opacity']
+                        : 60;
+                    $clampedOpacity = max(0, min(100, $rawOpacity));
+                    $alpha          = number_format($clampedOpacity / 100, 2, '.', '');
+                    $rgba           = 'rgba(' . $toneRgbMap[$backdropTone] . ', ' . $alpha . ')';
+
+                    $wrapClasses = array_merge(['cms-img-backdrop'], $safeClasses);
+                    $html .= '<div class="' . implode(' ', $wrapClasses) . '" style="--img-backdrop-bg: ' . $rgba . ';">'
+                        . '<img src="' . $src . '" alt="' . $alt . '" loading="lazy">'
+                        . '</div>';
+                } else {
+                    $html .= '<img src="' . $src . '" alt="' . $alt . '"' . $classString . ' loading="lazy">';
+                }
             } elseif ($isPreview && isset($rawContent['media_id']) && is_string($rawContent['media_id']) && strpos($rawContent['media_id'], '{{') !== false) {
                 $html .= '<div style="padding: 22px; text-align: center; border: 1px dashed rgba(223,202,155,0.45); border-radius: 6px; background: rgba(223,202,155,0.04); color: var(--gold); font-size: 0.9rem;">🖼️ Dynamisches Bild: <code>' . htmlspecialchars($rawContent['media_id'], ENT_QUOTES, 'UTF-8') . '</code></div>';
             }
