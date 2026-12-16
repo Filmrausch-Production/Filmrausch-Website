@@ -227,11 +227,7 @@ let carouselInterval;
 let isHovering = false; 
 let textUpdateTimeout;
 
-const hoverImages = [
-    'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&q=80&w=600',
-    'https://images.unsplash.com/photo-1598899134739-24c46f58b8c0?auto=format&fit=crop&q=80&w=600',
-    'https://images.unsplash.com/photo-1485846234645-a62644f84728?auto=format&fit=crop&q=80&w=600'
-];
+const hoverImages = [];
 
 cards.forEach((card, index) => {
     const dot = document.createElement('div');

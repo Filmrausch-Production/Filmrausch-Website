@@ -22,12 +22,6 @@ $is_home = true;
 
 <!-- FRAME 01 -->
 <section class="frame" id="frame-1">
-    <div class="video-container">
-        <video id="hero-video" autoplay loop muted playsinline poster="https://images.unsplash.com/photo-1485846234645-a62644f84728?auto=format&fit=crop&q=80&w=1920">
-            <source src="https://cdn.pixabay.com/video/2020/02/09/32132-390688056_large.mp4" type="video/mp4">
-        </video>
-    </div>
-
     <div class="logo-mask" id="intro-mask"></div>
 
     <div class="hero-content">
@@ -35,14 +29,6 @@ $is_home = true;
             <img src="assets/img/system/Filmrausch Logo Breit V2 Gold Transparent.svg" alt="Filmrausch Production">
         </h1>
     </div>
-
-    <button class="sound-toggle" id="sound-btn">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-            <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-        </svg>
-        [ Sound An ]
-    </button>
 
     <div class="scroll-indicator arrow-down" onclick="scrollToFrame('2')">
         [ Roll Film ]
@@ -63,39 +49,10 @@ $is_home = true;
         <div class="carousel-col">
             <h2>Selected Cuts</h2>
             <div class="carousel-container" id="carousel">
-                <!-- Projekt 1 -->
-                <div class="project-card" style="background-image: url('https://images.unsplash.com/photo-1459749411175-04bf5292ceea?auto=format&fit=crop&q=80&w=600');">
+                <div class="project-card" style="background: var(--navy);">
                     <div class="project-title">
-                        Kultur Festival 2025
-                        <div class="project-desc">2024 • 15 Min • Event-Doku</div>
-                    </div>
-                </div>
-                <!-- Projekt 2 -->
-                <div class="project-card" style="background-image: url('https://images.unsplash.com/photo-1556761175-4b46a572b786?auto=format&fit=crop&q=80&w=600');">
-                    <div class="project-title">
-                        Start-Up Imagefilm
-                        <div class="project-desc">2023 • 3 Min • B2B-Image</div>
-                    </div>
-                </div>
-                <!-- Projekt 3 -->
-                <div class="project-card" style="background-image: url('https://images.unsplash.com/photo-1518134346374-184f9d21cea2?auto=format&fit=crop&q=80&w=600');">
-                    <div class="project-title">
-                        Poetry & Kunst
-                        <div class="project-desc">2025 • 12 Min • Experimentell</div>
-                    </div>
-                </div>
-                <!-- Projekt 4 -->
-                <div class="project-card" style="background-image: url('https://images.unsplash.com/photo-1485846234645-a62644f84728?auto=format&fit=crop&q=80&w=600');">
-                    <div class="project-title">
-                        Spielfilm Doku
-                        <div class="project-desc">2024 • 83 Min • Dokumentarfilm</div>
-                    </div>
-                </div>
-                <!-- Projekt 5 -->
-                <div class="project-card" style="background-image: url('https://images.unsplash.com/photo-1542744173-8e7e53415bb0?auto=format&fit=crop&q=80&w=600');">
-                    <div class="project-title">
-                        B2B Corporate
-                        <div class="project-desc">2023 • 5 Min • Recruiting</div>
+                        Selected Cuts
+                        <div class="project-desc">Projekte folgen im Screening Room</div>
                     </div>
                 </div>
             </div>
@@ -128,7 +85,7 @@ $is_home = true;
 <section class="frame" id="frame-4">
     <?php
     /* */
-    $image_url = "15";
+    $image_url = "";
     $image_alt = "Shiva und Kaya";
     $title = "Behind the Lens";
     $content_html = "<p>Hinter Filmrausch Production stehen Shiva und Kaya. Unser Fokus liegt auf der perfekten Symbiose aus organischem Bild und gewaltigem Sounddesign.</p><p>Am Set arbeiten wir professionell, aber immer nahbar und mit einer entspannten Atmosphäre.</p>";
