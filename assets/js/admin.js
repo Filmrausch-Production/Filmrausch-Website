@@ -471,8 +471,29 @@ function populateMediaProjectSelects() {
 
 function toggleMediaFilterSidebar() {
   const body = document.getElementById("mediaModalBody");
-  if (body) body.classList.toggle("is-filter-collapsed");
+  const btn = document.getElementById("mediaFilterToggleBtn");
+  if (!body) return;
+  const collapsed = body.classList.toggle("is-filter-collapsed");
+  if (btn) btn.innerText = collapsed ? "Filter ›" : "‹ Filter";
 }
+
+function setMediaGridTileSize(pxVal) {
+  const px = Math.min(280, Math.max(110, parseInt(pxVal, 10) || 180));
+  const grid = document.getElementById("mediaGalleryGrid");
+  const slider = document.getElementById("mediaGridSizeSlider");
+  if (grid) grid.style.setProperty("--media-tile-size", px + "px");
+  if (slider) slider.value = String(px);
+  try {
+    localStorage.setItem("fr_media_tile_size", String(px));
+  } catch (e) {}
+}
+
+(function restoreMediaGridTileSize() {
+  try {
+    const saved = localStorage.getItem("fr_media_tile_size");
+    if (saved) setMediaGridTileSize(saved);
+  } catch (e) {}
+})();
 
 function setMediaFilter(key, value) {
   if (key === "task" || key === "tag") {
@@ -1354,6 +1375,10 @@ function toggleMediaViewMode() {
   if (selTools) {
     selTools.style.display =
       isMediaEditMode || currentMediaConfig.mode === "multiple" ? "flex" : "none";
+  }
+  const sizeCtrl = document.getElementById("mediaGridSizeControl");
+  if (sizeCtrl) {
+    sizeCtrl.style.display = currentViewMode === "list" ? "none" : "inline-flex";
   }
   renderMedia();
 }

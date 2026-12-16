@@ -18,7 +18,10 @@ define('FILMRAUSCH_MEDIA_MODAL_INCLUDED', true);
             <aside class="media-filter-sidebar" id="mediaFilterSidebar">
                 <div class="media-filter-header">
                     <span>Filter &amp; Aufgaben</span>
-                    <button type="button" class="media-filter-reset" id="mediaFilterResetBtn" style="display: none;" onclick="resetMediaFilters()">Zurücksetzen</button>
+                    <div style="display: flex; align-items: center; gap: 6px;">
+                        <button type="button" class="media-filter-reset" id="mediaFilterResetBtn" style="display: none;" onclick="resetMediaFilters()">Reset</button>
+                        <button type="button" class="media-sidebar-collapse-btn" onclick="toggleMediaFilterSidebar()" title="Nach links einklappen" aria-label="Filter nach links einklappen">‹</button>
+                    </div>
                 </div>
 
                 <div class="media-filter-section">
@@ -44,8 +47,13 @@ define('FILMRAUSCH_MEDIA_MODAL_INCLUDED', true);
 
             <div class="media-main-area">
                 <div class="media-toolbar-row">
-                    <button type="button" class="admin-btn-outline admin-btn-small" id="mediaFilterToggleBtn" onclick="toggleMediaFilterSidebar()" title="Filter-Spalte ein-/ausblenden">Filter</button>
-                    <input type="text" id="mediaSearchInput" class="admin-input" style="flex: 1; min-width: 180px; margin: 0;" placeholder="Suchen (Name, Tags, Notiz, Projekt)…" oninput="renderMedia()">
+                    <button type="button" class="admin-btn-outline admin-btn-small" id="mediaFilterToggleBtn" onclick="toggleMediaFilterSidebar()" title="Filter-Spalte ein-/ausblenden">‹ Filter</button>
+                    <input type="text" id="mediaSearchInput" class="admin-input" style="flex: 1; min-width: 160px; margin: 0;" placeholder="Suchen (Name, Tags, Notiz, Projekt)…" oninput="renderMedia()">
+
+                    <div class="media-size-control" id="mediaGridSizeControl" title="Kachelgröße im Grid anpassen">
+                        <span class="media-size-label">Größe</span>
+                        <input type="range" id="mediaGridSizeSlider" min="110" max="280" step="10" value="180" oninput="setMediaGridTileSize(this.value)">
+                    </div>
 
                     <select id="mediaSortSelect" class="admin-input" style="width: auto; margin: 0;" onchange="renderMedia()">
                         <option value="newest">Neueste zuerst</option>
@@ -124,7 +132,7 @@ define('FILMRAUSCH_MEDIA_MODAL_INCLUDED', true);
                 </div>
                 <div class="admin-form-group">
                     <label class="admin-label" for="mediaComment">Kommentar / Notiz</label>
-                    <textarea id="mediaComment" class="admin-input" rows="3" placeholder="Interne Notiz (optional)"></textarea>
+                    <textarea id="mediaComment" class="admin-input" rows="2" placeholder="Interne Notiz (optional)"></textarea>
                 </div>
 
                 <div class="media-usage-box" id="mediaUsageBox" style="display: none;">
