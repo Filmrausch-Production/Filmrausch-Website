@@ -1578,6 +1578,11 @@ body.fr-cinema-open .admin-live-edit-btn {
   width: 100%;
 }
 
+.cms-page-content > section {
+  position: relative;
+  width: 100%;
+}
+
 .page-sub .cms-page-content {
   padding-top: 70px;
   min-height: 80vh;
@@ -2615,14 +2620,11 @@ section.has-bg-video.overlay-dark .section-bg-video-layer .fr-vp-media,
   opacity: 0.2;
 }
 
-/* Letterbox-Trenner (wie Frame 2 der originalen Startseite) */
+/* Rahmenlinien komplett unabhängig von Höhe (is-fullscreen) und Innenabstand (py-*) */
 section.section-letterbox,
 .editor-dropzone.section-letterbox {
-  height: auto;
-  min-height: 0;
-  padding: 12vh 5%;
-  border-top: 1px solid rgba(223, 202, 155, 0.14);
-  border-bottom: 1px solid rgba(223, 202, 155, 0.14);
+  border-top: 1px solid rgba(223, 202, 155, 0.16);
+  border-bottom: 1px solid rgba(223, 202, 155, 0.16);
 }
 
 /* CMS Scroll-Indicator Baustein */
@@ -2630,6 +2632,14 @@ button.cms-scroll-indicator {
   background: transparent;
   border: none;
   font-family: var(--font-body);
+}
+
+section > button.cms-scroll-indicator:not(.is-editor-preview) {
+  position: absolute !important;
+  bottom: 38px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
 }
 
 button.cms-scroll-indicator.is-editor-preview {
@@ -2643,8 +2653,8 @@ button.cms-scroll-indicator.is-editor-preview {
   border-radius: 4px;
 }
 
-section.has-bg-media > *:not(.section-bg-video-layer),
-section.has-bg-image > *:not(.section-bg-video-layer),
+section.has-bg-media > *:not(.section-bg-video-layer):not(.cms-scroll-indicator):not(.scroll-indicator),
+section.has-bg-image > *:not(.section-bg-video-layer):not(.cms-scroll-indicator):not(.scroll-indicator),
 .editor-dropzone.has-bg-media > *:not(.editor-section-bg-video) {
   position: relative;
   z-index: 2;

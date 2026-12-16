@@ -411,7 +411,10 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
             }
 
             $secClassAttr = !empty($secClasses) ? ' class="' . implode(' ', $secClasses) . '"' : '';
-            $html .= '<section' . $secClassAttr . $secStyle . '>';
+            $rawAnchorId  = preg_replace('/[^a-zA-Z0-9_-]/', '', trim((string)($content['anchor_id'] ?? '')));
+            $secIdAttr    = $rawAnchorId !== '' ? ' id="' . htmlspecialchars($rawAnchorId, ENT_QUOTES, 'UTF-8') . '"' : '';
+            $secPrimAttr  = !empty($content['is_primary_section']) ? ' data-primary-section="1"' : '';
+            $html .= '<section' . $secIdAttr . $secClassAttr . $secStyle . $secPrimAttr . '>';
             if ($bgVideoInfo['provider'] !== 'none' && !$isPreview) {
                 $html .= '<div class="section-bg-video-layer"'
                     . ' data-fr-video="1"'

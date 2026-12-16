@@ -25,6 +25,7 @@
         <div class="admin-nav-section">Verwaltung</div>
         <a href="dashboard.php" class="<?php echo ($current_page === 'dashboard.php') ? 'active' : ''; ?>">Dashboard</a>
         <a href="manage_pages.php" class="<?php echo ($current_page === 'manage_pages.php' || $current_page === 'edit_page.php') ? 'active' : ''; ?>">Seiten &amp; Builder</a>
+        <a href="manage_navbar.php" class="<?php echo ($current_page === 'manage_navbar.php') ? 'active' : ''; ?>">Navigation (Navbar)</a>
         <a href="manage_projects.php" class="<?php echo ($current_page === 'manage_projects.php') ? 'active' : ''; ?>">Projekte (Portfolio)</a>
         <button type="button" class="sidebar-nav-btn" onclick="openStandaloneMediaLibrary()">Medienbibliothek</button>
         <a href="manage_content.php" class="<?php echo ($current_page === 'manage_content.php') ? 'active' : ''; ?>">Globale Texte</a>

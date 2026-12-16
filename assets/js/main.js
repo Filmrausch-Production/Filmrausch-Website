@@ -31,12 +31,18 @@ window.addEventListener('load', () => {
         const introMask = document.getElementById('intro-mask');
         if(introMask) introMask.classList.add('fade');
         
-        // Prüfen, ob der User von einer Unterseite auf "Kontakt" geklickt hat
-        if (window.location.hash === '#frame-5' && document.getElementById('frame-5')) {
-            // Kurze Verzögerung, damit die Maske fast weg ist, bevor wir scrollen
-            setTimeout(() => {
-                scrollToFrame('5');
-            }, 300); 
+        // Prüfen, ob die URL einen Section-Anker (#...) enthält und sanft dorthin scrollen
+        if (window.location.hash && window.location.hash.length > 1) {
+            const hashId = window.location.hash.slice(1);
+            const hashTarget = document.getElementById(hashId)
+                || ((hashId === 'frame-5' || hashId === 'kontakt')
+                    ? (document.querySelector('.cms-page-content section:has(.contact-form)') || document.querySelector('.contact-form'))
+                    : null);
+            if (hashTarget) {
+                setTimeout(() => {
+                    hashTarget.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }, 300);
+            }
         }
     }, 800);
 });
@@ -45,7 +51,8 @@ window.addEventListener('load', () => {
 const scrollContainer = document.getElementById('main-scroll');
 const navbar = document.getElementById('navbar');
 const revealNavbarOnScroll = document.body.classList.contains('navbar-reveal-on-scroll');
-const frame1 = document.getElementById('frame-1')
+const frame1 = document.querySelector('#main-scroll .cms-page-content > section[data-primary-section="1"]')
+    || document.getElementById('frame-1')
     || document.querySelector('#main-scroll > .cms-page-content > section:first-of-type');
 const video = document.getElementById('hero-video');
 
@@ -97,18 +104,27 @@ function closeMenu() {
     if (navbarLinks) navbarLinks.classList.remove('open');
 }
 
-function handleContactClick(e) {
-    const contactTarget = document.getElementById('frame-5')
-        || document.querySelector('.cms-page-content section:has(.contact-form)')
-        || document.querySelector('.contact-form');
-    if (contactTarget) {
-        // Wir sind schon auf der Startseite: Normales Link-Verhalten stoppen und sanft scrollen
+function handleNavbarScrollClick(e, targetHash) {
+    const cleanId = String(targetHash || '').replace(/^#/, '').trim();
+    if (!cleanId) return;
+
+    let targetEl = document.getElementById(cleanId);
+    if (!targetEl && (cleanId === 'frame-5' || cleanId === 'kontakt')) {
+        targetEl = document.querySelector('.cms-page-content section:has(.contact-form)')
+            || document.querySelector('.contact-form');
+    }
+
+    if (targetEl) {
         e.preventDefault();
         closeMenu();
-        contactTarget.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        history.pushState(null, null, '#frame-5');
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        history.pushState(null, null, '#' + cleanId);
     }
-    // Wenn wir auf einer Unterseite sind, greift das e.preventDefault() nicht.
+    // Falls das Ziel auf der aktuellen Seite nicht existiert, folgt der Browser dem Link (/...#anker)
+}
+
+function handleContactClick(e) {
+    handleNavbarScrollClick(e, '#frame-5');
 }
 
 // === CMS Scroll-Indicator Klick-Logik ([ Roll Film ] ↓ / [ First Frame ] ↑) ===
@@ -118,7 +134,9 @@ document.querySelectorAll('.cms-scroll-indicator:not(.is-editor-preview)').forEa
         const sections = Array.from(document.querySelectorAll('#main-scroll .cms-page-content > section'));
         if (!sections.length) return;
         if (dir === 'up') {
-            sections[0].scrollIntoView({ behavior: 'smooth', block: 'start' });
+            const firstTarget = document.querySelector('#main-scroll .cms-page-content > section[data-primary-section="1"]')
+                || sections[0];
+            firstTarget.scrollIntoView({ behavior: 'smooth', block: 'start' });
             return;
         }
         const currentSec = btn.closest('section');

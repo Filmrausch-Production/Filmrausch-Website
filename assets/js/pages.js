@@ -9,6 +9,7 @@
   const visibleInput = document.getElementById("upfVisible");
   const useFramesInput = document.getElementById("upfUseFrames");
   const hideNavbarInput = document.getElementById("upfHideNavbarOnTop");
+  const showInNavbarInput = document.getElementById("upfShowInNavbar");
   const pageIdInput = document.getElementById("upfPageId");
   const modalTitleEl = document.getElementById("unifiedPageModalTitle");
   const saveBtn = document.getElementById("upfSaveBtn");
@@ -210,6 +211,7 @@
       visibleInput.checked = false;
       useFramesInput.checked = false;
       if (hideNavbarInput) hideNavbarInput.checked = false;
+      if (showInNavbarInput) showInNavbarInput.checked = false;
       if (seoNoindexInput) seoNoindexInput.checked = false;
       modalTitleEl.innerText = "Neue Seite anlegen";
       saveBtn.innerText = "Seite anlegen";
@@ -254,6 +256,9 @@
         useFramesInput.checked = Number(settings.use_frames) === 1;
         if (hideNavbarInput) {
           hideNavbarInput.checked = Number(settings.hide_navbar_on_top) === 1;
+        }
+        if (showInNavbarInput) {
+          showInNavbarInput.checked = Number(d.show_in_navbar) === 1;
         }
 
         if (seoTitleInput) seoTitleInput.value = seo.meta_title || "";

@@ -44,6 +44,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action']) && $_GET['act
             }
         }
         $page['seo_og_image_filename'] = $ogFile;
+
+        $navCheck = $pdo->prepare("SELECT COUNT(*) FROM navbar_items WHERE page_id = ? AND is_visible = 1");
+        $navCheck->execute([(int)$page['id']]);
+        $page['show_in_navbar'] = ((int)$navCheck->fetchColumn() > 0) ? 1 : 0;
     }
 
     echo json_encode($page ? ['success' => true, 'data' => $page] : ['success' => false, 'message' => 'Nicht gefunden'], JSON_UNESCAPED_UNICODE);
@@ -58,6 +62,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     $is_visible        = isset($_POST['is_visible']) ? 1 : 0;
     $use_frames        = isset($_POST['use_frames']) ? 1 : 0;
     $hide_navbar_on_top = isset($_POST['hide_navbar_on_top']) ? 1 : 0;
+    $show_in_navbar    = isset($_POST['show_in_navbar']) ? 1 : 0;
     $parent_id         = !empty($_POST['parent_id']) ? (int)$_POST['parent_id'] : null;
     $page_id    = !empty($_POST['page_id']) ? (int)$_POST['page_id'] : null;
 
@@ -129,6 +134,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $stmt = $pdo->prepare("INSERT INTO pages (title, slug, is_visible, parent_id, settings_json) VALUES (?, ?, ?, ?, ?)");
             $stmt->execute([$title, $slug, $is_visible, $parent_id, $settingsJson]);
             $savedId = (int)$pdo->lastInsertId();
+        }
+
+        // Navbar-Eintrag automatisch synchronisieren (Checkbox "In Navigationsleiste anzeigen")
+        $navTarget = ($slug === 'home') ? '/' : ('/' . $slug);
+        $navExistStmt = $pdo->prepare("SELECT id FROM navbar_items WHERE page_id = ? LIMIT 1");
+        $navExistStmt->execute([$savedId]);
+        $existingNavId = $navExistStmt->fetchColumn();
+
+        if ($show_in_navbar === 1) {
+            if ($existingNavId) {
+                $pdo->prepare("UPDATE navbar_items SET target = ?, is_visible = 1 WHERE id = ?")
+                    ->execute([$navTarget, (int)$existingNavId]);
+            } else {
+                $maxOrder = (int)$pdo->query("SELECT COALESCE(MAX(sort_order), 0) FROM navbar_items")->fetchColumn();
+                $pdo->prepare("INSERT INTO navbar_items (label, action_type, target, page_id, is_highlight, open_new_tab, sort_order, is_visible) VALUES (?, 'page', ?, ?, 0, 0, ?, 1)")
+                    ->execute([$title, $navTarget, $savedId, $maxOrder + 10]);
+            }
+        } elseif ($existingNavId) {
+            $pdo->prepare("DELETE FROM navbar_items WHERE id = ?")->execute([(int)$existingNavId]);
         }
 
         echo json_encode([

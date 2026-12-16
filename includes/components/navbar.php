@@ -1,8 +1,42 @@
 <?php
+// includes/components/navbar.php – Dynamische, im CMS verwaltbare Navigationsleiste
 $nav_base = (strpos(str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? ''), '/admin/') !== false) ? '../' : '';
+
+/** @var PDO|null $pdo */
+$navPdo = (isset($pdo) && $pdo instanceof PDO)
+    ? $pdo
+    : (($GLOBALS['pdo'] ?? null) instanceof PDO ? $GLOBALS['pdo'] : null);
+
+$navItems = [];
+if ($navPdo !== null) {
+    try {
+        $stmt = $navPdo->query("
+            SELECT n.*, p.slug AS linked_page_slug
+            FROM navbar_items n
+            LEFT JOIN pages p ON n.page_id = p.id
+            WHERE n.is_visible = 1
+            ORDER BY n.sort_order ASC, n.id ASC
+        ");
+        $navItems = $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+    } catch (Throwable $e) {
+        $navItems = [];
+    }
+}
+
+// Rückwärtskompatibler Fallback, falls Tabelle leer/nicht erreichbar
+if (empty($navItems)) {
+    $navItems = [
+        ['label' => 'Projekte',      'action_type' => 'page',   'target' => '/screening-room',                               'linked_page_slug' => 'screening-room', 'is_highlight' => 0, 'open_new_tab' => 0],
+        ['label' => 'Über uns',      'action_type' => 'page',   'target' => '/ueber-uns',                                    'linked_page_slug' => 'ueber-uns',      'is_highlight' => 0, 'open_new_tab' => 0],
+        ['label' => 'Kontakt',       'action_type' => 'scroll', 'target' => '#frame-5',                                      'linked_page_slug' => null,             'is_highlight' => 0, 'open_new_tab' => 0],
+        ['label' => 'Termin buchen', 'action_type' => 'url',    'target' => 'https://calendar.app.google/9WKEB1dGEfzeYQnq8', 'linked_page_slug' => null,             'is_highlight' => 1, 'open_new_tab' => 1],
+    ];
+}
+
+$homeHref = $nav_base !== '' ? ($nav_base . 'index.php') : '/';
 ?>
 <nav class="navbar" id="navbar">
-    <a href="<?php echo $nav_base; ?>index.php" class="navbar-brand">
+    <a href="<?php echo htmlspecialchars($homeHref, ENT_QUOTES, 'UTF-8'); ?>" class="navbar-brand">
         <img src="<?php echo $nav_base; ?>assets/img/system/Filmrausch Icon Gold Transparent.svg" alt="Filmrausch Production">
         <span>Filmrausch Production</span>
     </a>
@@ -14,9 +48,48 @@ $nav_base = (strpos(str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? ''), '/adm
     </div>
 
     <div class="navbar-links" id="navbar-links">
-        <a href="<?php echo $nav_base; ?>screening-room.php">Projekte</a>
-        <a href="<?php echo $nav_base; ?>ueber-uns.php">Über uns</a>
-        <a href="<?php echo $nav_base; ?>index.php#frame-5" onclick="handleContactClick(event)">Kontakt</a>
-        <a href="https://calendar.app.google/9WKEB1dGEfzeYQnq8" target="_blank" style="color: var(--gold);">Termin buchen</a>
+        <?php foreach ($navItems as $item): ?>
+            <?php
+            $label      = trim((string)($item['label'] ?? ''));
+            if ($label === '') {
+                continue;
+            }
+            $actionType = (string)($item['action_type'] ?? 'page');
+            $rawTarget  = trim((string)($item['target'] ?? ''));
+            $isGold     = !empty($item['is_highlight']);
+            $newTab     = !empty($item['open_new_tab']);
+            $styleAttr  = $isGold ? ' style="color: var(--gold);"' : '';
+            $targetAttr = $newTab ? ' target="_blank" rel="noopener noreferrer"' : '';
+
+            if ($actionType === 'popup') {
+                $popupId = preg_replace('/[^a-zA-Z0-9_-]/', '', ltrim($rawTarget, '#'));
+                echo '<a href="#" data-action-type="open_popup" data-popup-id="' . htmlspecialchars($popupId, ENT_QUOTES, 'UTF-8') . '" onclick="closeMenu()"' . $styleAttr . '>'
+                    . htmlspecialchars($label, ENT_QUOTES, 'UTF-8')
+                    . '</a>';
+            } elseif ($actionType === 'scroll') {
+                $hash    = '#' . ltrim($rawTarget !== '' ? $rawTarget : 'frame-5', '#');
+                $href    = ($nav_base !== '' ? $nav_base . 'index.php' : '/') . $hash;
+                $jsHash  = htmlspecialchars(json_encode($hash), ENT_QUOTES, 'UTF-8');
+                echo '<a href="' . htmlspecialchars($href, ENT_QUOTES, 'UTF-8') . '" onclick="handleNavbarScrollClick(event, ' . $jsHash . ')"' . $styleAttr . '>'
+                    . htmlspecialchars($label, ENT_QUOTES, 'UTF-8')
+                    . '</a>';
+            } elseif ($actionType === 'page') {
+                $slug = !empty($item['linked_page_slug'])
+                    ? trim((string)$item['linked_page_slug'], '/')
+                    : trim($rawTarget, '/');
+                $href = ($slug === '' || $slug === 'home')
+                    ? ($nav_base !== '' ? $nav_base . 'index.php' : '/')
+                    : ($nav_base !== '' ? $nav_base . $slug : '/' . $slug);
+                echo '<a href="' . htmlspecialchars($href, ENT_QUOTES, 'UTF-8') . '"' . $targetAttr . $styleAttr . '>'
+                    . htmlspecialchars($label, ENT_QUOTES, 'UTF-8')
+                    . '</a>';
+            } else {
+                $href = $rawTarget !== '' ? $rawTarget : '#';
+                echo '<a href="' . htmlspecialchars($href, ENT_QUOTES, 'UTF-8') . '"' . $targetAttr . $styleAttr . '>'
+                    . htmlspecialchars($label, ENT_QUOTES, 'UTF-8')
+                    . '</a>';
+            }
+            ?>
+        <?php endforeach; ?>
     </div>
 </nav>
