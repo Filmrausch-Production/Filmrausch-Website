@@ -1,5 +1,5 @@
 <?php
-// includes/components/navbar.php – Dynamische, im CMS verwaltbare Navigationsleiste
+// includes/components/navbar.php – Dynamische, mehrstufige CMS-Navigationsleiste (inkl. Unter- & Unter-Unterpunkte)
 $nav_base = (strpos(str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? ''), '/admin/') !== false) ? '../' : '';
 
 /** @var PDO|null $pdo */
@@ -26,12 +26,103 @@ if ($navPdo !== null) {
 // Rückwärtskompatibler Fallback, falls Tabelle leer/nicht erreichbar
 if (empty($navItems)) {
     $navItems = [
-        ['label' => 'Projekte',      'action_type' => 'page',   'target' => '/screening-room',                               'linked_page_slug' => 'screening-room', 'is_highlight' => 0, 'open_new_tab' => 0],
-        ['label' => 'Über uns',      'action_type' => 'page',   'target' => '/ueber-uns',                                    'linked_page_slug' => 'ueber-uns',      'is_highlight' => 0, 'open_new_tab' => 0],
-        ['label' => 'Kontakt',       'action_type' => 'scroll', 'target' => '#frame-5',                                      'linked_page_slug' => null,             'is_highlight' => 0, 'open_new_tab' => 0],
-        ['label' => 'Termin buchen', 'action_type' => 'url',    'target' => 'https://calendar.app.google/9WKEB1dGEfzeYQnq8', 'linked_page_slug' => null,             'is_highlight' => 1, 'open_new_tab' => 1],
+        ['id' => 1, 'parent_id' => null, 'label' => 'Projekte',      'action_type' => 'page',   'target' => '/screening-room',                               'linked_page_slug' => 'screening-room', 'is_highlight' => 0, 'open_new_tab' => 0],
+        ['id' => 2, 'parent_id' => null, 'label' => 'Über uns',      'action_type' => 'page',   'target' => '/ueber-uns',                                    'linked_page_slug' => 'ueber-uns',      'is_highlight' => 0, 'open_new_tab' => 0],
+        ['id' => 3, 'parent_id' => null, 'label' => 'Kontakt',       'action_type' => 'scroll', 'target' => '#frame-5',                                      'linked_page_slug' => null,             'is_highlight' => 0, 'open_new_tab' => 0],
+        ['id' => 4, 'parent_id' => null, 'label' => 'Termin buchen', 'action_type' => 'url',    'target' => 'https://calendar.app.google/9WKEB1dGEfzeYQnq8', 'linked_page_slug' => null,             'is_highlight' => 1, 'open_new_tab' => 1],
     ];
 }
+
+// Hierarchischen Baum bis Ebene 3 (Hauptpunkt -> Unterpunkt -> Unter-Unterpunkt) aufbauen
+$navById = [];
+foreach ($navItems as $row) {
+    $row['children'] = [];
+    $navById[(int)$row['id']] = $row;
+}
+$navTree = [];
+foreach ($navById as $id => &$node) {
+    $pid = !empty($node['parent_id']) ? (int)$node['parent_id'] : 0;
+    if ($pid > 0 && isset($navById[$pid]) && $pid !== $id) {
+        $navById[$pid]['children'][] = &$node;
+    } else {
+        $navTree[] = &$node;
+    }
+}
+unset($node);
+
+$renderNavAnchor = static function (array $item) use ($nav_base): string {
+    $label = trim((string)($item['label'] ?? ''));
+    if ($label === '') {
+        return '';
+    }
+    $actionType = (string)($item['action_type'] ?? 'page');
+    $rawTarget  = trim((string)($item['target'] ?? ''));
+    $isGold     = !empty($item['is_highlight']);
+    $newTab     = !empty($item['open_new_tab']);
+    $styleAttr  = $isGold ? ' style="color: var(--gold);"' : '';
+    $targetAttr = $newTab ? ' target="_blank" rel="noopener noreferrer"' : '';
+
+    if ($actionType === 'popup') {
+        $popupId = preg_replace('/[^a-zA-Z0-9_-]/', '', ltrim($rawTarget, '#'));
+        return '<a href="#" data-action-type="open_popup" data-popup-id="' . htmlspecialchars($popupId, ENT_QUOTES, 'UTF-8') . '" onclick="closeMenu()"' . $styleAttr . '>'
+            . htmlspecialchars($label, ENT_QUOTES, 'UTF-8')
+            . '</a>';
+    }
+    if ($actionType === 'scroll') {
+        $hash   = '#' . ltrim($rawTarget !== '' ? $rawTarget : 'frame-5', '#');
+        $href   = ($nav_base !== '' ? $nav_base . 'index.php' : '/') . $hash;
+        $jsHash = htmlspecialchars(json_encode($hash), ENT_QUOTES, 'UTF-8');
+        return '<a href="' . htmlspecialchars($href, ENT_QUOTES, 'UTF-8') . '" onclick="handleNavbarScrollClick(event, ' . $jsHash . ')"' . $styleAttr . '>'
+            . htmlspecialchars($label, ENT_QUOTES, 'UTF-8')
+            . '</a>';
+    }
+    if ($actionType === 'page') {
+        $slug = !empty($item['linked_page_slug'])
+            ? trim((string)$item['linked_page_slug'], '/')
+            : trim($rawTarget, '/');
+        $href = ($slug === '' || $slug === 'home')
+            ? ($nav_base !== '' ? $nav_base . 'index.php' : '/')
+            : ($nav_base !== '' ? $nav_base . $slug : '/' . $slug);
+        return '<a href="' . htmlspecialchars($href, ENT_QUOTES, 'UTF-8') . '"' . $targetAttr . $styleAttr . '>'
+            . htmlspecialchars($label, ENT_QUOTES, 'UTF-8')
+            . '</a>';
+    }
+    $href = $rawTarget !== '' ? $rawTarget : '#';
+    return '<a href="' . htmlspecialchars($href, ENT_QUOTES, 'UTF-8') . '"' . $targetAttr . $styleAttr . '>'
+        . htmlspecialchars($label, ENT_QUOTES, 'UTF-8')
+        . '</a>';
+};
+
+$renderNavNodes = null;
+$renderNavNodes = static function (array $nodes, int $depth = 0) use (&$renderNavNodes, $renderNavAnchor): string {
+    $out = '';
+    foreach ($nodes as $node) {
+        $anchor = $renderNavAnchor($node);
+        if ($anchor === '') {
+            continue;
+        }
+        $hasChildren = !empty($node['children']) && $depth < 2;
+        if (!$hasChildren) {
+            $out .= '<div class="nav-item nav-depth-' . $depth . '">' . $anchor . '</div>';
+            continue;
+        }
+
+        $wrapClass = $depth === 0 ? 'nav-item has-dropdown nav-depth-0' : 'nav-item has-subdropdown nav-depth-1';
+        $menuClass = $depth === 0 ? 'nav-dropdown' : 'nav-subdropdown';
+        $chevron   = $depth === 0 ? '▾' : '▸';
+
+        $out .= '<div class="' . $wrapClass . '">'
+            . '<div class="nav-item-head">'
+            .   $anchor
+            .   '<button type="button" class="nav-sub-toggle" aria-expanded="false" aria-label="Untermenü öffnen">' . $chevron . '</button>'
+            . '</div>'
+            . '<div class="' . $menuClass . '">'
+            .   $renderNavNodes($node['children'], $depth + 1)
+            . '</div>'
+            . '</div>';
+    }
+    return $out;
+};
 
 $homeHref = $nav_base !== '' ? ($nav_base . 'index.php') : '/';
 ?>
@@ -48,48 +139,6 @@ $homeHref = $nav_base !== '' ? ($nav_base . 'index.php') : '/';
     </div>
 
     <div class="navbar-links" id="navbar-links">
-        <?php foreach ($navItems as $item): ?>
-            <?php
-            $label      = trim((string)($item['label'] ?? ''));
-            if ($label === '') {
-                continue;
-            }
-            $actionType = (string)($item['action_type'] ?? 'page');
-            $rawTarget  = trim((string)($item['target'] ?? ''));
-            $isGold     = !empty($item['is_highlight']);
-            $newTab     = !empty($item['open_new_tab']);
-            $styleAttr  = $isGold ? ' style="color: var(--gold);"' : '';
-            $targetAttr = $newTab ? ' target="_blank" rel="noopener noreferrer"' : '';
-
-            if ($actionType === 'popup') {
-                $popupId = preg_replace('/[^a-zA-Z0-9_-]/', '', ltrim($rawTarget, '#'));
-                echo '<a href="#" data-action-type="open_popup" data-popup-id="' . htmlspecialchars($popupId, ENT_QUOTES, 'UTF-8') . '" onclick="closeMenu()"' . $styleAttr . '>'
-                    . htmlspecialchars($label, ENT_QUOTES, 'UTF-8')
-                    . '</a>';
-            } elseif ($actionType === 'scroll') {
-                $hash    = '#' . ltrim($rawTarget !== '' ? $rawTarget : 'frame-5', '#');
-                $href    = ($nav_base !== '' ? $nav_base . 'index.php' : '/') . $hash;
-                $jsHash  = htmlspecialchars(json_encode($hash), ENT_QUOTES, 'UTF-8');
-                echo '<a href="' . htmlspecialchars($href, ENT_QUOTES, 'UTF-8') . '" onclick="handleNavbarScrollClick(event, ' . $jsHash . ')"' . $styleAttr . '>'
-                    . htmlspecialchars($label, ENT_QUOTES, 'UTF-8')
-                    . '</a>';
-            } elseif ($actionType === 'page') {
-                $slug = !empty($item['linked_page_slug'])
-                    ? trim((string)$item['linked_page_slug'], '/')
-                    : trim($rawTarget, '/');
-                $href = ($slug === '' || $slug === 'home')
-                    ? ($nav_base !== '' ? $nav_base . 'index.php' : '/')
-                    : ($nav_base !== '' ? $nav_base . $slug : '/' . $slug);
-                echo '<a href="' . htmlspecialchars($href, ENT_QUOTES, 'UTF-8') . '"' . $targetAttr . $styleAttr . '>'
-                    . htmlspecialchars($label, ENT_QUOTES, 'UTF-8')
-                    . '</a>';
-            } else {
-                $href = $rawTarget !== '' ? $rawTarget : '#';
-                echo '<a href="' . htmlspecialchars($href, ENT_QUOTES, 'UTF-8') . '"' . $targetAttr . $styleAttr . '>'
-                    . htmlspecialchars($label, ENT_QUOTES, 'UTF-8')
-                    . '</a>';
-            }
-            ?>
-        <?php endforeach; ?>
+        <?php echo $renderNavNodes($navTree, 0); ?>
     </div>
 </nav>

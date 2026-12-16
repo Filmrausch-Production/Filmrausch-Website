@@ -433,6 +433,196 @@ video {
   color: var(--gold);
 }
 
+/* === MEHRSTUFIGE NAVBAR-DROPDOWNS (UNTERPUNKTE & UNTER-UNTERPUNKTE) === */
+.nav-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.nav-item-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.nav-sub-toggle {
+  background: transparent;
+  border: none;
+  color: rgba(232, 236, 239, 0.72);
+  font-size: 0.72rem;
+  line-height: 1;
+  padding: 4px;
+  cursor: pointer;
+  transition: color 0.2s ease, transform 0.2s ease;
+}
+
+.nav-item:hover > .nav-item-head > .nav-sub-toggle,
+.nav-item.is-open > .nav-item-head > .nav-sub-toggle {
+  color: var(--gold);
+}
+
+.nav-dropdown,
+.nav-subdropdown {
+  position: absolute;
+  min-width: 210px;
+  padding: 8px 0;
+  background: rgba(10, 17, 24, 0.96);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(223, 202, 155, 0.22);
+  border-radius: 6px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7);
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s ease;
+  z-index: 3200;
+}
+
+.nav-dropdown {
+  top: calc(100% + 10px);
+  left: 0;
+  transform: translateY(6px);
+}
+
+/* Unsichtbare Hover-Brücke zwischen Hauptpunkt und Dropdown */
+.nav-dropdown::before {
+  content: "";
+  position: absolute;
+  top: -12px;
+  left: 0;
+  right: 0;
+  height: 12px;
+}
+
+.nav-subdropdown {
+  top: -8px;
+  left: calc(100% + 6px);
+  transform: translateX(6px);
+}
+
+.nav-subdropdown::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -8px;
+  width: 8px;
+}
+
+.nav-item.has-dropdown:hover > .nav-dropdown,
+.nav-item.has-dropdown:focus-within > .nav-dropdown,
+.nav-item.has-dropdown.is-open > .nav-dropdown {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.nav-item.has-subdropdown:hover > .nav-subdropdown,
+.nav-item.has-subdropdown:focus-within > .nav-subdropdown,
+.nav-item.has-subdropdown.is-open > .nav-subdropdown {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateX(0);
+}
+
+.nav-dropdown .nav-item,
+.nav-subdropdown .nav-item {
+  display: flex;
+  width: 100%;
+}
+
+.nav-dropdown .nav-item-head,
+.nav-subdropdown .nav-item-head {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.nav-dropdown a,
+.nav-subdropdown a {
+  display: block;
+  flex: 1;
+  padding: 9px 16px;
+  font-size: 0.85rem;
+  letter-spacing: 0.6px;
+  white-space: nowrap;
+}
+
+.nav-dropdown .nav-item:hover,
+.nav-subdropdown .nav-item:hover {
+  background: rgba(223, 202, 155, 0.08);
+}
+
+.nav-dropdown .nav-sub-toggle {
+  padding: 6px 12px 6px 4px;
+}
+
+@media (max-width: 768px) {
+  .navbar-links .nav-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+  }
+
+  .navbar-links .nav-item-head {
+    justify-content: center;
+    gap: 10px;
+  }
+
+  .navbar-links .nav-dropdown,
+  .navbar-links .nav-subdropdown {
+    position: static;
+    transform: none !important;
+    min-width: 0;
+    width: 100%;
+    max-width: 280px;
+    margin-top: 6px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(223, 202, 155, 0.16);
+    box-shadow: none;
+    display: none;
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+  }
+
+  .navbar-links .nav-dropdown::before,
+  .navbar-links .nav-subdropdown::before {
+    display: none;
+  }
+
+  .navbar-links .nav-item.is-open > .nav-dropdown,
+  .navbar-links .nav-item.is-open > .nav-subdropdown {
+    display: flex;
+  }
+
+  .navbar-links .nav-subdropdown {
+    margin: 4px auto 6px;
+    width: 92%;
+    background: rgba(255, 255, 255, 0.03);
+  }
+
+  .navbar-links .nav-dropdown a,
+  .navbar-links .nav-subdropdown a {
+    font-size: 1rem;
+    text-align: center;
+    padding: 8px 12px;
+  }
+
+  .navbar-links .nav-sub-toggle {
+    font-size: 1rem;
+    padding: 6px 10px;
+  }
+}
+
 .hamburger {
   display: none;
   flex-direction: column;

@@ -13,6 +13,7 @@ if (!($pdo instanceof PDO)) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_item') {
     header('Content-Type: application/json; charset=utf-8');
     $id          = (int)($_POST['id'] ?? 0);
+    $parentId    = !empty($_POST['parent_id']) ? (int)$_POST['parent_id'] : null;
     $label       = trim((string)($_POST['label'] ?? ''));
     $actionType  = (string)($_POST['action_type'] ?? 'page');
     $pageId      = !empty($_POST['page_id']) ? (int)$_POST['page_id'] : null;
@@ -21,9 +22,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
     $openNewTab  = isset($_POST['open_new_tab']) ? 1 : 0;
     $isVisible   = isset($_POST['is_visible']) ? 1 : 0;
 
+    if ($id > 0 && $parentId === $id) {
+        $parentId = null;
+    }
+
     if ($label === '' || !in_array($actionType, ['page', 'url', 'scroll', 'popup'], true)) {
         echo json_encode(['success' => false, 'message' => 'Bitte Bezeichnung und gültiges Klickverhalten angeben.']);
         exit;
+    }
+
+    // Zirkel- & Tiefenschutz (max. 3 Ebenen: Hauptpunkt -> Unterpunkt -> Unter-Unterpunkt)
+    if ($parentId) {
+        $depthCheck = 0;
+        $curPid     = $parentId;
+        while ($curPid && $depthCheck < 5) {
+            if ($id > 0 && $curPid === $id) {
+                echo json_encode(['success' => false, 'message' => 'Ein Menüpunkt kann nicht sich selbst untergeordnet werden.']);
+                exit;
+            }
+            $chk = $pdo->prepare("SELECT parent_id FROM navbar_items WHERE id = ? LIMIT 1");
+            $chk->execute([$curPid]);
+            $curPid = (int)$chk->fetchColumn();
+            $depthCheck++;
+        }
+        if ($depthCheck > 2) {
+            echo json_encode(['success' => false, 'message' => 'Es werden maximal 3 Ebenen unterstützt (Hauptpunkt → Unterpunkt → Unter-Unterpunkt).']);
+            exit;
+        }
     }
 
     if ($actionType === 'page' && $pageId) {
@@ -45,17 +70,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
         if ($id > 0) {
             $stmt = $pdo->prepare("
                 UPDATE navbar_items
-                SET label = ?, action_type = ?, target = ?, page_id = ?, is_highlight = ?, open_new_tab = ?, is_visible = ?
+                SET parent_id = ?, label = ?, action_type = ?, target = ?, page_id = ?, is_highlight = ?, open_new_tab = ?, is_visible = ?
                 WHERE id = ?
             ");
-            $stmt->execute([$label, $actionType, $target, $pageId, $isHighlight, $openNewTab, $isVisible, $id]);
+            $stmt->execute([$parentId, $label, $actionType, $target, $pageId, $isHighlight, $openNewTab, $isVisible, $id]);
         } else {
             $maxOrder = (int)$pdo->query("SELECT COALESCE(MAX(sort_order), 0) FROM navbar_items")->fetchColumn();
             $stmt = $pdo->prepare("
-                INSERT INTO navbar_items (label, action_type, target, page_id, is_highlight, open_new_tab, sort_order, is_visible)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO navbar_items (parent_id, label, action_type, target, page_id, is_highlight, open_new_tab, sort_order, is_visible)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             ");
-            $stmt->execute([$label, $actionType, $target, $pageId, $isHighlight, $openNewTab, $maxOrder + 10, $isVisible]);
+            $stmt->execute([$parentId, $label, $actionType, $target, $pageId, $isHighlight, $openNewTab, $maxOrder + 10, $isVisible]);
         }
         echo json_encode(['success' => true]);
     } catch (PDOException $e) {
@@ -65,10 +90,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
     exit;
 }
 
-// === AJAX: EINTRAG LÖSCHEN ===
+// === AJAX: EINTRAG LÖSCHEN (Unterpunkte werden eine Ebene nach oben gehoben) ===
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delete_item') {
     header('Content-Type: application/json; charset=utf-8');
     $id = (int)($_POST['id'] ?? 0);
+    $pdo->prepare("UPDATE navbar_items SET parent_id = NULL WHERE parent_id = ?")->execute([$id]);
     $pdo->prepare("DELETE FROM navbar_items WHERE id = ?")->execute([$id]);
     echo json_encode(['success' => true]);
     exit;
@@ -165,12 +191,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
     exit;
 }
 
-$items = $pdo->query("
+$itemsRaw = $pdo->query("
     SELECT n.*, p.title AS page_title, p.slug AS page_slug
     FROM navbar_items n
     LEFT JOIN pages p ON n.page_id = p.id
     ORDER BY n.sort_order ASC, n.id ASC
 ")->fetchAll(PDO::FETCH_ASSOC);
+
+function buildNavAdminTree(array $rows, ?int $parentId = null, int $depth = 0): array
+{
+    $out = [];
+    foreach ($rows as $r) {
+        $rPid = !empty($r['parent_id']) ? (int)$r['parent_id'] : null;
+        if ($rPid === $parentId) {
+            $r['_depth'] = $depth;
+            $out[]       = $r;
+            if ($depth < 2) {
+                $out = array_merge($out, buildNavAdminTree($rows, (int)$r['id'], $depth + 1));
+            }
+        }
+    }
+    return $out;
+}
+$items = buildNavAdminTree($itemsRaw);
 
 $allPages = $pdo->query("SELECT id, title, slug FROM pages ORDER BY title ASC")->fetchAll(PDO::FETCH_ASSOC);
 
@@ -255,7 +298,15 @@ include 'includes/admin_header.php';
                             <tr data-item-id="<?php echo (int)$it['id']; ?>">
                                 <td class="nav-drag-handle" style="cursor: grab; color: var(--gold); opacity: 0.7; font-size: 1.1rem;" title="Ziehen zum Sortieren">⋮⋮</td>
                                 <td class="td-bold" style="<?php echo !empty($it['is_highlight']) ? 'color: var(--gold);' : ''; ?>">
-                                    <?php echo htmlspecialchars($it['label'], ENT_QUOTES, 'UTF-8'); ?>
+                                    <?php
+                                    $depth = (int)($it['_depth'] ?? 0);
+                                    if ($depth === 1) {
+                                        echo '<span style="opacity: 0.45; margin-right: 6px; padding-left: 14px;">↳</span>';
+                                    } elseif ($depth >= 2) {
+                                        echo '<span style="opacity: 0.45; margin-right: 6px; padding-left: 32px;">↳↳</span>';
+                                    }
+                                    echo htmlspecialchars($it['label'], ENT_QUOTES, 'UTF-8');
+                                    ?>
                                 </td>
                                 <td class="text-sm"><?php echo $actionLabels[$typeKey] ?? $typeKey; ?></td>
                                 <td class="td-muted text-sm">
@@ -384,6 +435,21 @@ include 'includes/admin_header.php';
             </div>
 
             <div class="admin-form-group">
+                <label class="admin-label" for="navParentId">Ebene / Übergeordneter Menüpunkt</label>
+                <select name="parent_id" id="navParentId" class="admin-input">
+                    <option value="">— Hauptmenü (Ebene 1) —</option>
+                    <?php foreach ($items as $pOpt): ?>
+                        <?php if ((int)($pOpt['_depth'] ?? 0) < 2): ?>
+                            <option value="<?php echo (int)$pOpt['id']; ?>">
+                                <?php echo ((int)$pOpt['_depth'] === 1 ? '↳ ' : '') . htmlspecialchars($pOpt['label'], ENT_QUOTES, 'UTF-8'); ?>
+                            </option>
+                        <?php endif; ?>
+                    <?php endforeach; ?>
+                </select>
+                <small class="form-help-text">Unterstützt Hauptpunkte, Unterpunkte (Dropdown) und Unter-Unterpunkte (Flyout).</small>
+            </div>
+
+            <div class="admin-form-group">
                 <label class="admin-label" for="navActionType">Klickverhalten</label>
                 <select name="action_type" id="navActionType" class="admin-input" onchange="updateNavTargetFields()">
                     <option value="page">📄 CMS-Seite öffnen</option>
@@ -483,6 +549,7 @@ function openNavModal(item) {
     if (item) {
         document.getElementById('navModalTitle').innerText = 'Menüpunkt bearbeiten';
         document.getElementById('navId').value = item.id || 0;
+        document.getElementById('navParentId').value = item.parent_id || '';
         document.getElementById('navLabel').value = item.label || '';
         document.getElementById('navActionType').value = item.action_type || 'page';
         document.getElementById('navPageId').value = item.page_id || '';
