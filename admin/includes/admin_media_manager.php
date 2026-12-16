@@ -7,28 +7,40 @@ if (defined('FILMRAUSCH_MEDIA_MODAL_INCLUDED')) {
 define('FILMRAUSCH_MEDIA_MODAL_INCLUDED', true);
 ?>
 <div class="admin-modal" id="mediaManagerModal">
-    <div class="modal-content" style="max-width: 1200px; width: 95%;">
+    <div class="modal-content" style="max-width: 1240px; width: 96%;">
         <button type="button" class="modal-close" onclick="closeMediaManager()" aria-label="Schließen">✕</button>
         <h2 class="admin-page-title" id="mediaManagerTitle">Medienbibliothek</h2>
 
-        <input type="file" id="mediaFileInput" multiple accept="image/jpeg, image/png, image/webp, image/gif" style="display: none;" onchange="uploadMediaFiles(this)">
+        <input type="file" id="mediaFileInput" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml,video/mp4,video/webm" style="display: none;" onchange="uploadMediaFiles(this)">
 
         <div class="media-modal-body" id="mediaModalBody">
             <div class="media-main-area">
-                <div style="display: flex; gap: 10px; margin-bottom: 15px; flex-wrap: wrap; align-items: center;">
-                    <input type="text" id="mediaSearchInput" class="admin-input" style="flex: 1; min-width: 200px; margin: 0;" placeholder="Suchen (Name, Tags, Notiz)…" oninput="renderMedia()">
+                <div class="media-toolbar-row">
+                    <input type="text" id="mediaSearchInput" class="admin-input" style="flex: 1; min-width: 180px; margin: 0;" placeholder="Suchen (Name, Tags, Notiz, Projekt)…" oninput="renderMedia()">
+
+                    <select id="mediaTypeFilter" class="admin-input" style="width: auto; margin: 0;" onchange="renderMedia()" title="Nach Medientyp filtern">
+                        <option value="all">Alle Medien</option>
+                        <option value="image">Nur Bilder</option>
+                        <option value="video">Nur Videos</option>
+                    </select>
+
+                    <select id="mediaProjectFilter" class="admin-input" style="width: auto; max-width: 210px; margin: 0;" onchange="renderMedia()" title="Nach Filmprojekt filtern">
+                        <option value="all">Alle Projekte</option>
+                        <option value="none">Ohne Projektbezug</option>
+                    </select>
 
                     <select id="mediaSortSelect" class="admin-input" style="width: auto; margin: 0;" onchange="renderMedia()">
                         <option value="newest">Neueste zuerst</option>
                         <option value="oldest">Älteste zuerst</option>
                         <option value="name_asc">Name (A–Z)</option>
                         <option value="name_desc">Name (Z–A)</option>
+                        <option value="size_desc">Größe (absteigend)</option>
                     </select>
 
                     <button type="button" class="admin-btn-outline" onclick="toggleMediaViewMode()">Grid / Liste</button>
                 </div>
 
-                <div id="mediaSelectionTools" style="display: none; gap: 8px; margin-bottom: 15px; padding-bottom: 15px; border-bottom: 1px solid rgba(255,255,255,0.1); align-items: center;">
+                <div id="mediaSelectionTools" style="display: none; gap: 8px; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.1); align-items: center;">
                     <span style="color: var(--gold); font-size: 0.8rem; text-transform: uppercase; margin-right: 4px;">Auswahl:</span>
                     <button type="button" class="admin-btn-outline admin-btn-small" onclick="selectAllMedia()">Alle</button>
                     <button type="button" class="admin-btn-outline admin-btn-small" onclick="deselectAllMedia()">Keine</button>
@@ -37,8 +49,18 @@ define('FILMRAUSCH_MEDIA_MODAL_INCLUDED', true);
 
                 <div class="media-gallery" id="mediaGalleryGrid"></div>
 
-                <div class="media-upload-zone" id="mediaUploadBtn" onclick="document.getElementById('mediaFileInput').click()">
-                    + Bilder hochladen (auch mehrere gleichzeitig)
+                <div class="media-upload-wrap">
+                    <div class="media-upload-zone" id="mediaUploadBtn" onclick="document.getElementById('mediaFileInput').click()">
+                        <div id="mediaUploadLabel">+ Bilder, SVGs oder Videos (MP4/WebM) hochladen – oder Dateien hierher ziehen</div>
+                        <div class="media-upload-sub" id="mediaUploadLimitHint">Max. Dateigröße: 50M</div>
+                        <div class="media-upload-progress" id="mediaUploadProgress" style="display: none;">
+                            <div class="media-upload-progress-bar" id="mediaUploadProgressBar"></div>
+                        </div>
+                    </div>
+                    <label class="admin-toggle-label media-keep-original-label" title="Standardmäßig werden sehr große JPG/PNG/WEBP-Bilder automatisch für das Web optimiert (max. 2560 px).">
+                        <input type="checkbox" id="mediaKeepOriginal" class="admin-toggle-checkbox">
+                        <span>Original behalten (keine automatische Web-Optimierung)</span>
+                    </label>
                 </div>
 
                 <div class="media-footer">
@@ -46,40 +68,60 @@ define('FILMRAUSCH_MEDIA_MODAL_INCLUDED', true);
                         <button type="button" class="admin-btn-secondary" onclick="closeMediaManager()">Schließen</button>
                         <button type="button" class="admin-btn-outline" id="mediaToggleEditBtn" onclick="toggleMediaEditMode()">Metadaten bearbeiten</button>
                     </div>
-                    <button type="button" class="admin-btn" id="mediaSelectBtn" onclick="confirmMediaSelection()">Bild(er) einfügen</button>
+                    <button type="button" class="admin-btn" id="mediaSelectBtn" onclick="confirmMediaSelection()">Medium einfügen</button>
                 </div>
             </div>
 
             <!-- Rechte Seite: Metadaten (Nur im Bearbeiten-Modus sichtbar) -->
             <div class="media-sidebar" id="mediaSidebar">
-                <h3 id="mediaSidebarTitle" style="margin-top: 0; color: var(--gold); font-size: 1.05rem;">Bilddetails</h3>
+                <h3 id="mediaSidebarTitle" style="margin-top: 0; color: var(--gold); font-size: 1.05rem;">Mediendetails</h3>
 
-                <img id="mediaSidebarPreview" src="" style="width: 100%; height: 160px; object-fit: cover; border-radius: 4px; margin-bottom: 15px; display: none;">
-                <div id="mediaSidebarMultiIcon" style="width: 100%; height: 160px; background: rgba(255,255,255,0.05); border: 1px dashed rgba(255,255,255,0.2); border-radius: 4px; margin-bottom: 15px; align-items: center; justify-content: center; font-size: 3rem; color: var(--gold); display: none;">
+                <div class="media-sidebar-preview-box" id="mediaSidebarPreviewBox" style="display: none;">
+                    <img id="mediaSidebarPreview" src="" alt="" style="display: none;">
+                    <video id="mediaSidebarVideoPreview" controls muted playsinline style="display: none;"></video>
+                </div>
+                <div id="mediaSidebarMultiIcon" style="width: 100%; height: 150px; background: rgba(255,255,255,0.05); border: 1px dashed rgba(255,255,255,0.2); border-radius: 6px; margin-bottom: 12px; align-items: center; justify-content: center; font-size: 2.5rem; color: var(--gold); display: none;">
                     ◫
                 </div>
 
+                <div class="media-meta-bar" id="mediaMetaBar" style="display: none;">
+                    <div class="media-meta-info" id="mediaMetaInfo"></div>
+                    <button type="button" class="admin-btn-outline admin-btn-small" id="mediaCopyUrlBtn" onclick="copySelectedMediaUrl()">URL kopieren</button>
+                </div>
+
                 <div class="admin-form-group">
-                    <label class="admin-label">Alt-Text (SEO)</label>
+                    <label class="admin-label" for="mediaProjectSelect">Filmprojekt-Zuordnung</label>
+                    <select id="mediaProjectSelect" class="admin-input">
+                        <option value="">— Kein Projekt —</option>
+                    </select>
+                </div>
+                <div class="admin-form-group">
+                    <label class="admin-label" for="mediaAltText">Alt-Text (SEO)</label>
                     <input type="text" id="mediaAltText" class="admin-input" placeholder="Bildbeschreibung für Suchmaschinen">
                 </div>
                 <div class="admin-form-group">
-                    <label class="admin-label">Tags (kommagetrennt)</label>
+                    <label class="admin-label" for="mediaTags">Tags (kommagetrennt)</label>
                     <input type="text" id="mediaTags" class="admin-input" placeholder="z. B. dreh, portrait, poster">
                 </div>
                 <div class="admin-form-group">
-                    <label class="admin-label">Kommentar / Notiz</label>
-                    <textarea id="mediaComment" class="admin-input" rows="4" placeholder="Interne Notiz (optional)"></textarea>
+                    <label class="admin-label" for="mediaComment">Kommentar / Notiz</label>
+                    <textarea id="mediaComment" class="admin-input" rows="3" placeholder="Interne Notiz (optional)"></textarea>
                 </div>
 
-                <div style="display: flex; gap: 10px; margin-top: 10px;">
+                <div class="media-usage-box" id="mediaUsageBox" style="display: none;">
+                    <div class="media-usage-title">Verwendung auf der Website</div>
+                    <div id="mediaUsageList" class="media-usage-list"></div>
+                </div>
+
+                <div style="display: flex; gap: 10px; margin-top: 12px;">
                     <button type="button" class="admin-btn" id="mediaSaveBtn" style="flex: 1;" onclick="updateMediaDetails()">Details speichern</button>
                 </div>
             </div>
         </div>
 
-        <div id="mediaLightboxModal" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.9); z-index: 10000; align-items: center; justify-content: center; cursor: zoom-out;" onclick="this.style.display='none'">
-            <img id="mediaLightboxImage" src="" style="max-width: 90%; max-height: 90%; border-radius: 8px; box-shadow: 0 10px 40px rgba(0,0,0,0.8);">
+        <div id="mediaLightboxModal" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(4,7,11,0.94); z-index: 10000; align-items: center; justify-content: center; cursor: zoom-out;" onclick="closeMediaLightbox(event)">
+            <img id="mediaLightboxImage" src="" alt="" style="display: none; max-width: 90vw; max-height: 90vh; object-fit: contain; border-radius: 8px; box-shadow: 0 10px 40px rgba(0,0,0,0.8);">
+            <video id="mediaLightboxVideo" controls playsinline style="display: none; max-width: 90vw; max-height: 90vh; border-radius: 8px; box-shadow: 0 10px 40px rgba(0,0,0,0.8); background: #000;" onclick="event.stopPropagation()"></video>
         </div>
     </div>
 </div>

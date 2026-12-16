@@ -417,18 +417,28 @@ if (formTitle && formSlug) {
   });
 }
 
-// === MEDIA MANAGER LOGIK ===
-let currentMediaConfig = { mode: "single", onSelect: null };
+// === MEDIA MANAGER LOGIK (UPGRADED: VIDEO, SVG, PROJEKTBEZUG, VERWENDUNG, DRAG & DROP, PROGRESS) ===
+let currentMediaConfig = { mode: "single", onSelect: null, filterType: "all", returnUrl: false };
 let selectedMediaIds = [];
 let allMediaData = [];
+let allMediaProjects = [];
 let isMediaEditMode = false;
 let initialMediaMetaState = "";
+
+function formatMediaBytes(bytes) {
+  const b = Number(bytes) || 0;
+  if (b <= 0) return "";
+  if (b < 1024) return b + " B";
+  if (b < 1024 * 1024) return (b / 1024).toFixed(1) + " KB";
+  return (b / (1024 * 1024)).toFixed(2) + " MB";
+}
 
 function getMediaMetaState() {
   return JSON.stringify({
     alt: document.getElementById("mediaAltText")?.value ?? "",
     tags: document.getElementById("mediaTags")?.value ?? "",
     comment: document.getElementById("mediaComment")?.value ?? "",
+    project: document.getElementById("mediaProjectSelect")?.value ?? "",
   });
 }
 
@@ -443,14 +453,56 @@ function isMediaMetaDirty() {
   );
 }
 
+function populateMediaProjectSelects() {
+  const filterSel = document.getElementById("mediaProjectFilter");
+  const editSel = document.getElementById("mediaProjectSelect");
+
+  if (filterSel) {
+    const prev = filterSel.value || "all";
+    filterSel.innerHTML =
+      '<option value="all">Alle Projekte</option><option value="none">Ohne Projektbezug</option>' +
+      allMediaProjects
+        .map((p) => `<option value="${Number(p.id)}">${escapeAdminHtml(p.title)}</option>`)
+        .join("");
+    filterSel.value = Array.from(filterSel.options).some((o) => o.value === prev) ? prev : "all";
+  }
+
+  if (editSel) {
+    const prev = editSel.value || "";
+    editSel.innerHTML =
+      '<option value="">— Kein Projekt —</option><option value="__mixed__" style="display:none;">(Unterschiedliche Projekte)</option>' +
+      allMediaProjects
+        .map((p) => `<option value="${Number(p.id)}">${escapeAdminHtml(p.title)}</option>`)
+        .join("");
+    editSel.value = prev;
+  }
+}
+
+function escapeAdminHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 function openMediaManager(config) {
   currentMediaConfig = {
     mode: config.mode || "single",
     onSelect: config.onSelect || null,
+    filterType: config.filterType || "all",
+    returnUrl: Boolean(config.returnUrl),
   };
-  selectedMediaIds = config.selected || [];
+  selectedMediaIds = Array.isArray(config.selected) ? [...config.selected] : [];
   isMediaEditMode = false;
   document.getElementById("mediaModalBody").classList.remove("is-editing");
+
+  const typeFilter = document.getElementById("mediaTypeFilter");
+  if (typeFilter) {
+    typeFilter.value = ["image", "video", "all"].includes(currentMediaConfig.filterType)
+      ? currentMediaConfig.filterType
+      : "all";
+  }
 
   const toggleEditBtn = document.getElementById("mediaToggleEditBtn");
   const selectBtn = document.getElementById("mediaSelectBtn");
@@ -462,19 +514,29 @@ function openMediaManager(config) {
     selectBtn.style.display = "inline-flex";
   }
 
-  document.getElementById("mediaManagerTitle").innerText =
-    config.mode === "multiple"
-      ? "Medienbibliothek (Mehrfachauswahl)"
-      : "Bild auswählen";
+  const titleEl = document.getElementById("mediaManagerTitle");
+  if (titleEl) {
+    if (currentMediaConfig.filterType === "video") {
+      titleEl.innerText = "Video aus Medienbibliothek wählen";
+    } else if (config.mode === "multiple") {
+      titleEl.innerText = "Medienbibliothek (Mehrfachauswahl)";
+    } else {
+      titleEl.innerText = "Medium auswählen";
+    }
+  }
+
   updateMediaUI();
   document.getElementById("mediaManagerModal").classList.add("active");
   loadMedia();
 }
 
 function openStandaloneMediaLibrary() {
-  currentMediaConfig = { mode: "multiple", onSelect: null };
+  currentMediaConfig = { mode: "multiple", onSelect: null, filterType: "all", returnUrl: false };
   selectedMediaIds = [];
   isMediaEditMode = true;
+
+  const typeFilter = document.getElementById("mediaTypeFilter");
+  if (typeFilter) typeFilter.value = "all";
 
   const bodyEl = document.getElementById("mediaModalBody");
   const toggleEditBtn = document.getElementById("mediaToggleEditBtn");
@@ -483,8 +545,7 @@ function openStandaloneMediaLibrary() {
   if (toggleEditBtn) toggleEditBtn.style.display = "none";
   if (selectBtn) selectBtn.style.display = "none";
 
-  document.getElementById("mediaManagerTitle").innerText =
-    "Medienbibliothek verwalten";
+  document.getElementById("mediaManagerTitle").innerText = "Medienbibliothek verwalten";
   updateMediaUI();
   document.getElementById("mediaManagerModal").classList.add("active");
   loadMedia();
@@ -494,7 +555,7 @@ function closeMediaManager(force = false) {
   if (!force && isMediaMetaDirty() && window.FilmrauschGuard) {
     window.FilmrauschGuard.confirmLeave({
       message:
-        "Du hast ungespeicherte Änderungen an den Bilddetails in der Medienbibliothek. Möchtest du sie speichern oder verwerfen?",
+        "Du hast ungespeicherte Änderungen an den Mediendetails. Möchtest du sie speichern oder verwerfen?",
       saveLabel: "Speichern & schließen",
       onDiscard: () => closeMediaManager(true),
       onSave: () => updateMediaDetails(),
@@ -504,6 +565,8 @@ function closeMediaManager(force = false) {
   }
 
   initialMediaMetaState = "";
+  const sidebarVid = document.getElementById("mediaSidebarVideoPreview");
+  if (sidebarVid) { sidebarVid.pause(); sidebarVid.removeAttribute("src"); }
   document.getElementById("mediaManagerModal").classList.remove("active");
   selectedMediaIds = [];
   isMediaEditMode = false;
@@ -517,9 +580,14 @@ function closeMediaManager(force = false) {
   if (selectBtn) {
     selectBtn.style.display = "inline-flex";
   }
-  document.getElementById("mediaSearchInput").value = "";
-  document.getElementById("mediaSortSelect").value = "newest";
-  document.getElementById("mediaSelectionTools").style.display = "none";
+  const searchEl = document.getElementById("mediaSearchInput");
+  if (searchEl) searchEl.value = "";
+  const sortEl = document.getElementById("mediaSortSelect");
+  if (sortEl) sortEl.value = "newest";
+  const projEl = document.getElementById("mediaProjectFilter");
+  if (projEl) projEl.value = "all";
+  const selTools = document.getElementById("mediaSelectionTools");
+  if (selTools) selTools.style.display = "none";
   updateMediaUI();
 }
 
@@ -527,7 +595,7 @@ function toggleMediaEditMode(force = false) {
   if (!force && isMediaEditMode && isMediaMetaDirty() && window.FilmrauschGuard) {
     window.FilmrauschGuard.confirmLeave({
       message:
-        "Du hast ungespeicherte Änderungen an den Bilddetails. Möchtest du sie vor dem Beenden des Bearbeitungsmodus speichern?",
+        "Du hast ungespeicherte Änderungen an den Mediendetails. Möchtest du sie vor dem Beenden des Bearbeitungsmodus speichern?",
       saveLabel: "Speichern & fortfahren",
       onDiscard: () => toggleMediaEditMode(true),
       onSave: () => updateMediaDetails(),
@@ -544,11 +612,9 @@ function toggleMediaEditMode(force = false) {
   if (isMediaEditMode) {
     body.classList.add("is-editing");
     btn.innerText = "Bearbeiten beenden";
-    // Im Edit-Modus schalten wir immer auf Multi-Select um, damit man mehrere Bilder updaten kann
   } else {
     body.classList.remove("is-editing");
     btn.innerText = "Metadaten bearbeiten";
-    // Zurücksetzen der Auswahl, falls wir in einem Single-Mode waren
     if (currentMediaConfig.mode === "single" && selectedMediaIds.length > 1) {
       selectedMediaIds = [selectedMediaIds[0]];
     }
@@ -558,57 +624,148 @@ function toggleMediaEditMode(force = false) {
 
 async function loadMedia() {
   const grid = document.getElementById("mediaGalleryGrid");
-  grid.innerHTML = '<p style="color:white;">Lade Bilder...</p>';
+  if (!grid) return;
+  grid.innerHTML = '<p style="color:white;">Lade Medien...</p>';
   try {
     const res = await fetch("api_media.php?action=get_media");
     const json = await res.json();
 
     if (json.success && Array.isArray(json.data)) {
-      // 1. Daten mit numerischer ID in der globalen Variable speichern
-      allMediaData = json.data.map((m) => ({ ...m, id: Number(m.id) }));
-
-      // 2. Den Renderer aufrufen (dieser baut das HTML und ruft am Ende updateMediaUI() auf)
+      allMediaData = json.data.map((m) => ({
+        ...m,
+        id: Number(m.id),
+        project_id: m.project_id ? Number(m.project_id) : null,
+        media_type: m.media_type || (/\.(mp4|webm)$/i.test(m.filename || "") ? "video" : "image"),
+      }));
+      if (Array.isArray(json.projects)) {
+        allMediaProjects = json.projects;
+        populateMediaProjectSelects();
+      }
+      const limitEl = document.getElementById("mediaUploadLimitHint");
+      if (limitEl && json.max_upload_label) {
+        limitEl.innerText = `Erlaubt: JPG, PNG, WEBP, GIF, SVG, MP4, WebM · Max. Dateigröße: ${json.max_upload_label}`;
+      }
       renderMedia();
     }
   } catch (e) {
-    grid.innerHTML = '<p style="color:red;">Fehler beim Laden.</p>';
+    grid.innerHTML = '<p style="color:red;">Fehler beim Laden der Medienbibliothek.</p>';
   }
+}
+
+function uploadSingleMediaXhr(file, keepOriginal, projectId, onProgress) {
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "api_media.php", true);
+    if (window.FR_CSRF_TOKEN) {
+      xhr.setRequestHeader("X-CSRF-Token", window.FR_CSRF_TOKEN);
+    }
+    xhr.upload.addEventListener("progress", (e) => {
+      if (e.lengthComputable && typeof onProgress === "function") {
+        onProgress(e.loaded / e.total);
+      }
+    });
+    xhr.onload = () => {
+      try {
+        resolve(JSON.parse(xhr.responseText));
+      } catch (err) {
+        resolve({ success: false, message: "Ungültige Server-Antwort." });
+      }
+    };
+    xhr.onerror = () => resolve({ success: false, message: "Netzwerkfehler beim Upload." });
+
+    const fd = new FormData();
+    fd.append("action", "upload");
+    fd.append("file", file);
+    if (keepOriginal) fd.append("keep_original", "1");
+    if (projectId) fd.append("project_id", String(projectId));
+    xhr.send(fd);
+  });
+}
+
+async function processMediaFileList(fileList) {
+  if (!fileList || fileList.length === 0) return;
+  const files = Array.from(fileList);
+  const uploadZone = document.getElementById("mediaUploadBtn");
+  const uploadLabel = document.getElementById("mediaUploadLabel");
+  const progWrap = document.getElementById("mediaUploadProgress");
+  const progBar = document.getElementById("mediaUploadProgressBar");
+  const keepOriginal = Boolean(document.getElementById("mediaKeepOriginal")?.checked);
+  const activeProjFilter = document.getElementById("mediaProjectFilter")?.value || "all";
+  const autoProjectId = activeProjFilter !== "all" && activeProjFilter !== "none" ? Number(activeProjFilter) : null;
+
+  if (uploadZone) uploadZone.classList.add("is-uploading");
+  if (progWrap) progWrap.style.display = "block";
+  if (progBar) progBar.style.width = "0%";
+
+  const errors = [];
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    if (uploadLabel) {
+      uploadLabel.innerText = `Lädt hoch (${i + 1} von ${files.length}): ${file.name}…`;
+    }
+    const result = await uploadSingleMediaXhr(file, keepOriginal, autoProjectId, (ratio) => {
+      const totalPct = Math.round(((i + ratio) / files.length) * 100);
+      if (progBar) progBar.style.width = totalPct + "%";
+    });
+    if (!result || !result.success) {
+      errors.push(`${file.name}: ${result?.message || "Upload fehlgeschlagen"}`);
+    }
+  }
+
+  if (uploadZone) uploadZone.classList.remove("is-uploading");
+  if (progWrap) progWrap.style.display = "none";
+  if (progBar) progBar.style.width = "0%";
+  if (uploadLabel) {
+    uploadLabel.innerText = "+ Bilder, SVGs oder Videos (MP4/WebM) hochladen – oder Dateien hierher ziehen";
+  }
+
+  if (errors.length > 0) {
+    alert("Hinweis beim Upload:\n" + errors.join("\n"));
+  }
+  loadMedia();
 }
 
 async function uploadMediaFiles(input) {
   if (!input.files || input.files.length === 0) return;
-  const files = Array.from(input.files);
-  const uploadBtn = document.getElementById("mediaUploadBtn");
-
-  uploadBtn.classList.add("is-uploading");
-  let uploadedCount = 0;
-
-  for (let file of files) {
-    uploadedCount++;
-    uploadBtn.innerText = `Lädt hoch... (${uploadedCount} von ${files.length})`;
-
-    const formData = new FormData();
-    formData.append("action", "upload");
-    formData.append("file", file);
-
-    try {
-      await fetch("api_media.php", { method: "POST", body: formData });
-    } catch (e) {
-      console.error("Upload-Fehler bei", file.name);
-    }
-  }
-
-  uploadBtn.classList.remove("is-uploading");
-  uploadBtn.innerText = "+ Bilder hochladen (auch mehrere gleichzeitig)";
+  await processMediaFileList(input.files);
   input.value = "";
-  loadMedia();
 }
+
+// Drag & Drop direkt auf die Upload-Zone und das Galerie-Grid binden
+(function initMediaDragAndDrop() {
+  const modal = document.getElementById("mediaManagerModal");
+  const zone = document.getElementById("mediaUploadBtn");
+  if (!modal || !zone) return;
+
+  ["dragenter", "dragover"].forEach((evName) => {
+    modal.addEventListener(evName, (e) => {
+      if (!modal.classList.contains("active")) return;
+      e.preventDefault();
+      zone.classList.add("is-dragover");
+    });
+  });
+
+  ["dragleave", "drop"].forEach((evName) => {
+    modal.addEventListener(evName, (e) => {
+      if (!modal.classList.contains("active")) return;
+      e.preventDefault();
+      zone.classList.remove("is-dragover");
+    });
+  });
+
+  modal.addEventListener("drop", (e) => {
+    if (!modal.classList.contains("active")) return;
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      processMediaFileList(e.dataTransfer.files);
+    }
+  });
+})();
 
 function toggleMediaSelection(id, force = false) {
   if (!force && isMediaMetaDirty() && window.FilmrauschGuard) {
     window.FilmrauschGuard.confirmLeave({
       message:
-        "Du hast ungespeicherte Änderungen an den Bilddetails. Wenn du jetzt die Auswahl änderst, gehen diese verloren.",
+        "Du hast ungespeicherte Änderungen an den Mediendetails. Wenn du jetzt die Auswahl änderst, gehen diese verloren.",
       saveLabel: "Speichern & wechseln",
       onDiscard: () => toggleMediaSelection(id, true),
       onSave: () => updateMediaDetails(),
@@ -617,87 +774,130 @@ function toggleMediaSelection(id, force = false) {
     return;
   }
 
-  // Wenn wir nicht bearbeiten und im Single-Mode sind, wird getauscht. Sonst addiert.
   if (!isMediaEditMode && currentMediaConfig.mode === "single") {
-    if (selectedMediaIds.includes(id)) {
-      selectedMediaIds = [];
-    } else {
-      selectedMediaIds = [id];
-    }
+    selectedMediaIds = selectedMediaIds.includes(id) ? [] : [id];
   } else {
     const index = selectedMediaIds.indexOf(id);
-    if (index === -1) {
-      selectedMediaIds.push(id);
-    } else {
-      selectedMediaIds.splice(index, 1);
-    }
+    if (index === -1) selectedMediaIds.push(id);
+    else selectedMediaIds.splice(index, 1);
   }
   updateMediaUI();
 }
 
+async function loadMediaUsageForSidebar(mediaId) {
+  const usageBox = document.getElementById("mediaUsageBox");
+  const usageList = document.getElementById("mediaUsageList");
+  if (!usageBox || !usageList) return;
+
+  usageBox.style.display = "block";
+  usageList.innerHTML = '<span style="opacity:0.6;">Prüfe Verwendung…</span>';
+
+  try {
+    const res = await fetch(`api_media.php?action=get_usage&id=${encodeURIComponent(mediaId)}`);
+    const json = await res.json();
+    if (json.success && Array.isArray(json.usages) && json.usages.length > 0) {
+      usageList.innerHTML = json.usages
+        .map((u) => `<div><strong>${escapeAdminHtml(u.type)}:</strong> ${escapeAdminHtml(u.label)} <span style="opacity:0.65;">(${escapeAdminHtml(u.role)})</span></div>`)
+        .join("");
+    } else {
+      usageList.innerHTML = '<span style="opacity:0.6;">Aktuell auf keiner Seite oder in keinem Projekt verknüpft.</span>';
+    }
+  } catch (e) {
+    usageBox.style.display = "none";
+  }
+}
+
+function copySelectedMediaUrl() {
+  if (selectedMediaIds.length !== 1) return;
+  const media = allMediaData.find((m) => m.id == selectedMediaIds[0]);
+  if (!media) return;
+  const relUrl = `/uploads/media/${media.filename}`;
+  const btn = document.getElementById("mediaCopyUrlBtn");
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(relUrl).then(() => {
+      if (btn) {
+        const old = btn.innerText;
+        btn.innerText = "✓ Kopiert";
+        setTimeout(() => (btn.innerText = old), 1500);
+      }
+    });
+  } else {
+    prompt("Medien-URL:", relUrl);
+  }
+}
+
 function updateMediaUI() {
-  // Toolbar ein/ausblenden: Sichtbar im Edit-Modus ODER wenn Bilder für eine Galerie ausgewählt werden (Multi-Mode)
   const selectionTools = document.getElementById("mediaSelectionTools");
   if (selectionTools) {
-    if (isMediaEditMode || currentMediaConfig.mode === "multiple") {
-      selectionTools.style.display = "flex";
-    } else {
-      selectionTools.style.display = "none";
-    }
+    selectionTools.style.display =
+      isMediaEditMode || currentMediaConfig.mode === "multiple" ? "flex" : "none";
   }
-  // 1. Grid-Markierungen aktualisieren
-  document
-    .querySelectorAll(".media-item")
-    .forEach((el) => el.classList.remove("selected"));
+
+  document.querySelectorAll(".media-item").forEach((el) => el.classList.remove("selected"));
   selectedMediaIds.forEach((id) => {
     const el = document.getElementById(`media-item-${id}`);
     if (el) el.classList.add("selected");
   });
 
-  // 2. Action Bar unten aktualisieren
   const insertBtn = document.getElementById("mediaSelectBtn");
-  if (selectedMediaIds.length === 0) {
-    insertBtn.innerText = "Bild(er) einfügen";
-    insertBtn.disabled = true;
-    insertBtn.style.opacity = "0.5";
-  } else {
-    insertBtn.innerText =
-      selectedMediaIds.length > 1
-        ? `${selectedMediaIds.length} Bilder einfügen`
-        : "Bild einfügen";
-    insertBtn.disabled = false;
-    insertBtn.style.opacity = "1";
+  if (insertBtn) {
+    if (selectedMediaIds.length === 0) {
+      insertBtn.innerText = "Medium einfügen";
+      insertBtn.disabled = true;
+      insertBtn.style.opacity = "0.5";
+    } else {
+      insertBtn.innerText =
+        selectedMediaIds.length > 1
+          ? `${selectedMediaIds.length} Medien einfügen`
+          : "Medium einfügen";
+      insertBtn.disabled = false;
+      insertBtn.style.opacity = "1";
+    }
   }
 
-  // 3. Sidebar (Nur im Edit-Modus relevant)
+  const previewBox = document.getElementById("mediaSidebarPreviewBox");
+  const imgPrev = document.getElementById("mediaSidebarPreview");
+  const vidPrev = document.getElementById("mediaSidebarVideoPreview");
+  const multiIcon = document.getElementById("mediaSidebarMultiIcon");
+  const metaBar = document.getElementById("mediaMetaBar");
+  const metaInfo = document.getElementById("mediaMetaInfo");
+  const usageBox = document.getElementById("mediaUsageBox");
+
   if (!isMediaEditMode || selectedMediaIds.length === 0) {
     initialMediaMetaState = "";
+    if (previewBox) previewBox.style.display = "none";
+    if (multiIcon) multiIcon.style.display = "none";
+    if (metaBar) metaBar.style.display = "none";
+    if (usageBox) usageBox.style.display = "none";
     return;
   }
 
   const isMulti = selectedMediaIds.length > 1;
   document.getElementById("mediaSidebarTitle").innerText = isMulti
-    ? `${selectedMediaIds.length} Bilder bearbeiten`
-    : "Bilddetails";
+    ? `${selectedMediaIds.length} Medien bearbeiten`
+    : "Mediendetails";
 
-  // Smart Metadata Merging (inkl. Tags!)
   let sharedAlt = null;
   let sharedTags = null;
   let sharedComment = null;
+  let sharedProject = null;
   let first = true;
 
   selectedMediaIds.forEach((id) => {
     const item = allMediaData.find((m) => m.id == id);
     if (item) {
+      const pVal = item.project_id ? String(item.project_id) : "";
       if (first) {
         sharedAlt = item.alt_text || "";
         sharedTags = item.tags || "";
         sharedComment = item.comment || "";
+        sharedProject = pVal;
         first = false;
       } else {
         if (sharedAlt !== (item.alt_text || "")) sharedAlt = "...";
         if (sharedTags !== (item.tags || "")) sharedTags = "...";
         if (sharedComment !== (item.comment || "")) sharedComment = "...";
+        if (sharedProject !== pVal) sharedProject = "__mixed__";
       }
     }
   });
@@ -706,19 +906,48 @@ function updateMediaUI() {
   const mediaTagsInput = document.getElementById("mediaTags");
   if (mediaTagsInput) mediaTagsInput.value = sharedTags ?? "";
   document.getElementById("mediaComment").value = sharedComment ?? "";
+  const projSel = document.getElementById("mediaProjectSelect");
+  if (projSel) projSel.value = sharedProject ?? "";
+
   initialMediaMetaState = getMediaMetaState();
 
   if (isMulti) {
-    document.getElementById("mediaSidebarPreview").style.display = "none";
-    document.getElementById("mediaSidebarMultiIcon").style.display = "flex";
+    if (previewBox) previewBox.style.display = "none";
+    if (vidPrev) { vidPrev.pause(); vidPrev.style.display = "none"; }
+    if (multiIcon) multiIcon.style.display = "flex";
+    if (metaBar) metaBar.style.display = "none";
+    if (usageBox) usageBox.style.display = "none";
   } else {
     const media = allMediaData.find((m) => m.id == selectedMediaIds[0]);
-    if (media) {
-      document.getElementById("mediaSidebarPreview").style.display = "block";
-      document.getElementById("mediaSidebarPreview").src =
-        `../uploads/media/${media.filename}`;
+    if (multiIcon) multiIcon.style.display = "none";
+    if (media && previewBox) {
+      previewBox.style.display = "flex";
+      const fileUrl = `../uploads/media/${media.filename}`;
+      if (media.media_type === "video") {
+        if (imgPrev) imgPrev.style.display = "none";
+        if (vidPrev) {
+          vidPrev.style.display = "block";
+          if (vidPrev.getAttribute("src") !== fileUrl) vidPrev.src = fileUrl;
+        }
+      } else {
+        if (vidPrev) { vidPrev.pause(); vidPrev.style.display = "none"; }
+        if (imgPrev) {
+          imgPrev.style.display = "block";
+          imgPrev.src = fileUrl;
+        }
+      }
+
+      if (metaBar && metaInfo) {
+        const parts = [];
+        if (media.width && media.height) parts.push(`${media.width} × ${media.height} px`);
+        if (media.file_size) parts.push(formatMediaBytes(media.file_size));
+        if (media.media_type === "video") parts.push("Video");
+        metaInfo.innerHTML = `<div style="color:var(--white); font-weight:500;">${escapeAdminHtml(media.filename)}</div><div>${parts.join(" · ") || "Datei"}</div>`;
+        metaBar.style.display = "flex";
+      }
+
+      loadMediaUsageForSidebar(media.id);
     }
-    document.getElementById("mediaSidebarMultiIcon").style.display = "none";
   }
 }
 
@@ -731,34 +960,33 @@ async function updateMediaDetails() {
   const mediaTagsInput = document.getElementById("mediaTags");
   const tagsText = mediaTagsInput ? mediaTagsInput.value : "...";
   const comment = document.getElementById("mediaComment").value;
+  const projectVal = document.getElementById("mediaProjectSelect")?.value ?? "__mixed__";
 
   const requests = selectedMediaIds.map((id) => {
     const formData = new FormData();
     formData.append("action", "update_media");
     formData.append("id", id);
-    // Wenn das Feld auf "..." steht, wurde es nicht verändert, also nicht überschreiben
     if (altText !== "...") formData.append("alt_text", altText);
     if (tagsText !== "...") formData.append("tags", tagsText);
     if (comment !== "...") formData.append("comment", comment);
+    if (projectVal !== "__mixed__") formData.append("project_id", projectVal);
     return fetch("api_media.php", { method: "POST", body: formData });
   });
 
   try {
     await Promise.all(requests);
-    // Lokale Daten updaten
     selectedMediaIds.forEach((id) => {
       const m = allMediaData.find((x) => x.id == id);
       if (m) {
         if (altText !== "...") m.alt_text = altText;
         if (tagsText !== "...") m.tags = tagsText;
         if (comment !== "...") m.comment = comment;
+        if (projectVal !== "__mixed__") m.project_id = projectVal ? Number(projectVal) : null;
       }
     });
     initialMediaMetaState = getMediaMetaState();
     btn.innerText = "✓ Gespeichert!";
     setTimeout(() => (btn.innerText = "Details speichern"), 2000);
-
-    // Grid neu laden, damit die Hover-Infos aktualisiert werden
     loadMedia();
     return true;
   } catch (e) {
@@ -768,12 +996,23 @@ async function updateMediaDetails() {
   }
 }
 
-function deleteSingleMedia(id, event) {
-  event.stopPropagation(); // Verhindert, dass das Bild markiert wird, wenn man das X klickt
+async function deleteSingleMedia(id, event) {
+  event.stopPropagation();
+
+  let usageNote = "";
+  try {
+    const uRes = await fetch(`api_media.php?action=get_usage&id=${encodeURIComponent(id)}`);
+    const uJson = await uRes.json();
+    if (uJson.success && Array.isArray(uJson.usages) && uJson.usages.length > 0) {
+      const listTxt = uJson.usages.map((u) => `• ${u.type}: ${u.label} (${u.role})`).join("\n");
+      usageNote = `\n\nAchtung – dieses Medium wird aktuell noch verwendet:\n${listTxt}`;
+    }
+  } catch (e) {}
+
   window.FilmrauschGuard.confirmAction({
-    title: "Bild löschen",
+    title: "Medium löschen",
     message:
-      "Möchtest du dieses Bild wirklich dauerhaft löschen? Es wird von allen Seiten und Projekten entfernt.",
+      "Möchtest du diese Datei wirklich dauerhaft vom Server löschen?" + usageNote,
     confirmLabel: "Endgültig löschen",
     onConfirm: async () => {
       const formData = new FormData();
@@ -801,6 +1040,14 @@ function deleteSingleMedia(id, event) {
 
 function confirmMediaSelection() {
   if (selectedMediaIds.length > 0 && currentMediaConfig.onSelect) {
+    if (currentMediaConfig.returnUrl) {
+      const media = allMediaData.find((m) => m.id == selectedMediaIds[0]);
+      if (media) {
+        currentMediaConfig.onSelect(`/uploads/media/${media.filename}`, media);
+      }
+      closeMediaManager();
+      return;
+    }
     const payload =
       currentMediaConfig.mode === "single"
         ? selectedMediaIds[0]
@@ -814,47 +1061,45 @@ let currentViewMode = "grid";
 
 function toggleMediaViewMode() {
   currentViewMode = currentViewMode === "grid" ? "list" : "grid";
-  document.getElementById("mediaSelectionTools").style.display = isMediaEditMode
-    ? "flex"
-    : "none";
+  const selTools = document.getElementById("mediaSelectionTools");
+  if (selTools) {
+    selTools.style.display =
+      isMediaEditMode || currentMediaConfig.mode === "multiple" ? "flex" : "none";
+  }
   renderMedia();
 }
 
 function renderMedia() {
   const grid = document.getElementById("mediaGalleryGrid");
-  const searchQuery = document
-    .getElementById("mediaSearchInput")
-    .value.toLowerCase();
-  const sortValue = document.getElementById("mediaSortSelect").value;
+  if (!grid) return;
+  const searchQuery = (document.getElementById("mediaSearchInput")?.value || "").toLowerCase();
+  const typeFilter = document.getElementById("mediaTypeFilter")?.value || "all";
+  const projectFilter = document.getElementById("mediaProjectFilter")?.value || "all";
+  const sortValue = document.getElementById("mediaSortSelect")?.value || "newest";
 
-  // 1. Filtern (Suche nach Dateiname, Alt-Text, Tags oder Kommentar)
   let filteredData = allMediaData.filter((m) => {
-    const str =
-      `${m.filename} ${m.alt_text || ""} ${m.tags || ""} ${m.comment || ""}`.toLowerCase();
+    if (typeFilter !== "all" && m.media_type !== typeFilter) return false;
+    if (projectFilter === "none" && m.project_id) return false;
+    if (projectFilter !== "all" && projectFilter !== "none" && String(m.project_id || "") !== projectFilter) {
+      return false;
+    }
+    const str = `${m.filename} ${m.alt_text || ""} ${m.tags || ""} ${m.comment || ""} ${m.project_title || ""}`.toLowerCase();
     return str.includes(searchQuery);
   });
 
-  // 2. Sortieren
   filteredData.sort((a, b) => {
     if (sortValue === "name_asc") return a.filename.localeCompare(b.filename);
     if (sortValue === "name_desc") return b.filename.localeCompare(a.filename);
-    if (sortValue === "oldest")
-      return new Date(a.created_at) - new Date(b.created_at);
-    // Default: newest
+    if (sortValue === "size_desc") return (Number(b.file_size) || 0) - (Number(a.file_size) || 0);
+    if (sortValue === "oldest") return new Date(a.created_at) - new Date(b.created_at);
     return new Date(b.created_at) - new Date(a.created_at);
   });
 
-  // 3. Ansicht umschalten
-  if (currentViewMode === "list") {
-    grid.classList.add("list-view");
-  } else {
-    grid.classList.remove("list-view");
-  }
-
-  // 4. HTML bauen
+  grid.classList.toggle("list-view", currentViewMode === "list");
   grid.innerHTML = "";
   if (filteredData.length === 0) {
-    grid.innerHTML = '<p class="empty-state-text">Keine Bilder gefunden.</p>';
+    grid.innerHTML = '<p class="empty-state-text">Keine passenden Medien gefunden.</p>';
+    updateMediaUI();
     return;
   }
 
@@ -863,72 +1108,61 @@ function renderMedia() {
     div.className = "media-item";
     if (selectedMediaIds.includes(media.id)) div.classList.add("selected");
     div.id = `media-item-${media.id}`;
+    div.onclick = () => toggleMediaSelection(media.id);
 
-    div.onclick = () => {
-      toggleMediaSelection(media.id);
-    };
-    /*
-        let clickTimer = null;
+    const isVideo = media.media_type === "video";
+    const isSvg = /\.svg$/i.test(media.filename || "");
+    const safeFile = escapeAdminHtml(media.filename);
+    const safeAlt = escapeAdminHtml(media.alt_text || "");
+    const deleteBtn = `<button type="button" class="media-delete-btn" onclick="deleteSingleMedia(${media.id}, event)" title="Medium löschen">✕</button>`;
 
-        // Die smarte Klick-Erkennung über event.detail
-        div.onclick = (event) => {
-            clearTimeout(clickTimer);
-            
-            if (event.detail === 1) {
-                // Erster Klick: Wir warten kurz (250ms), ob ein zweiter folgt.
-                // 250ms ist der Sweet-Spot, damit es sich nicht träge anfühlt.
-                clickTimer = setTimeout(() => {
-                    toggleMediaSelection(media.id);
-                }, 300);
-            } else if (event.detail === 2) {
-                // Zweiter Klick: Der Browser erkennt das automatisch als echten Doppelklick!
-                if (currentViewMode !== 'list') {
-                    openMediaLightbox(media.filename, event);
-                }
-            }
-        };
-/**/
+    const thumbHtml = isVideo
+      ? `<video src="../uploads/media/${safeFile}#t=0.5" muted playsinline preload="metadata"></video>`
+      : `<img src="../uploads/media/${safeFile}" alt="${safeAlt}" loading="lazy">`;
 
-    const deleteBtn = `<button class="media-delete-btn" onclick="deleteSingleMedia(${media.id}, event)">✕</button>`;
+    const badgeHtml = isVideo
+      ? `<span class="media-type-badge">VIDEO</span>`
+      : isSvg
+        ? `<span class="media-type-badge">SVG</span>`
+        : "";
+
+    const projPillHtml = media.project_title
+      ? `<span class="media-project-pill" title="Projekt: ${escapeAdminHtml(media.project_title)}">${escapeAdminHtml(media.project_title)}</span>`
+      : "";
 
     if (currentViewMode === "list") {
-      div.onclick = () => toggleMediaSelection(media.id);
-      // === LAYOUT FÜR LISTENANSICHT (Detailliert) ===
       const dateStr = new Date(media.created_at).toLocaleDateString("de-DE", {
         day: "2-digit",
         month: "2-digit",
         year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
       });
-      const altText = media.alt_text
-        ? media.alt_text
-        : '<span class="empty">-</span>';
-      const commentText = media.comment
-        ? media.comment
-        : '<span class="empty">-</span>';
-      const tagsText = media.tags ? media.tags : '<span class="empty">-</span>';
+      const sizeStr = formatMediaBytes(media.file_size);
+      const dimStr = media.width && media.height ? `${media.width}×${media.height}` : "";
+      const metaSub = [dateStr, dimStr, sizeStr].filter(Boolean).join(" · ");
+      const projTxt = media.project_title ? escapeAdminHtml(media.project_title) : '<span class="empty">-</span>';
+      const altText = media.alt_text ? escapeAdminHtml(media.alt_text) : '<span class="empty">-</span>';
+      const tagsText = media.tags ? escapeAdminHtml(media.tags) : '<span class="empty">-</span>';
 
       const listDetails = `
-                <div class="media-list-details">
-                    <div class="list-col"><strong>${media.filename}</strong><small>${dateStr}</small></div>
-                    <div class="list-col"><em>Notiz:</em> ${commentText}</div>
-                    <div class="list-col"><em>Alt-Text:</em> ${altText}</div>
-                    <div class="list-col"><em>Tags:</em> ${tagsText}</div>
-                </div>
-            `;
+        <div class="media-list-details">
+          <div class="list-col"><strong>${safeFile}</strong><small>${metaSub}</small></div>
+          <div class="list-col"><em>Projekt:</em> ${projTxt}</div>
+          <div class="list-col"><em>Alt-Text:</em> ${altText}</div>
+          <div class="list-col"><em>Tags:</em> ${tagsText}</div>
+        </div>
+      `;
 
-      div.innerHTML = `<img src="../uploads/media/${media.filename}" alt="${media.alt_text}" loading="lazy" onclick="openMediaLightbox('${media.filename}', event)">${listDetails}${deleteBtn}`;
+      div.innerHTML = `${thumbHtml}${listDetails}${deleteBtn}`;
+      const thumbEl = div.querySelector("img, video");
+      if (thumbEl) thumbEl.onclick = (ev) => openMediaLightbox(media.filename, media.media_type, ev);
     } else {
-      // === LAYOUT FÜR GRIDANSICHT (Kompakt) ===
-      const tagsHtml = media.tags
-        ? `<span style="opacity: 0.5; font-size: 0.8em; margin-left:10px;">[${media.tags}]</span>`
-        : "";
-      const hoverInfo = `<div class="media-hover-info"><strong>${media.comment || "Keine Notiz"}</strong> <span>${media.filename} ${tagsHtml}</span></div>`;
+      const sizeStr = formatMediaBytes(media.file_size);
+      const dimStr = media.width && media.height ? `${media.width}×${media.height}` : "";
+      const subMeta = [dimStr, sizeStr].filter(Boolean).join(" · ");
+      const hoverInfo = `<div class="media-hover-info"><strong>${escapeAdminHtml(media.comment || media.project_title || media.filename)}</strong><span>${safeFile}${subMeta ? " · " + subMeta : ""}</span></div>`;
 
-      div.ondblclick = (event) => openMediaLightbox(media.filename, event);
-
-      div.innerHTML = `<img src="../uploads/media/${media.filename}" alt="${media.alt_text}" loading="lazy" ondblclick="openMediaLightbox('${media.filename}', event)">${hoverInfo}${deleteBtn}`;
+      div.ondblclick = (event) => openMediaLightbox(media.filename, media.media_type, event);
+      div.innerHTML = `${badgeHtml}${projPillHtml}${thumbHtml}${hoverInfo}${deleteBtn}`;
     }
 
     grid.appendChild(div);
@@ -937,10 +1171,9 @@ function renderMedia() {
 }
 
 function selectAllMedia() {
-  // Wählt alle aktuell SICHTBAREN (gefilterten) Bilder aus
   const items = document.querySelectorAll(".media-gallery .media-item");
   selectedMediaIds = Array.from(items).map((el) =>
-    parseInt(el.id.replace("media-item-", "")),
+    parseInt(el.id.replace("media-item-", ""), 10),
   );
   updateMediaUI();
 }
@@ -953,26 +1186,43 @@ function deselectAllMedia() {
 function invertMediaSelection() {
   const items = document.querySelectorAll(".media-gallery .media-item");
   const visibleIds = Array.from(items).map((el) =>
-    parseInt(el.id.replace("media-item-", "")),
+    parseInt(el.id.replace("media-item-", ""), 10),
   );
-
-  const hiddenSelectedIds = selectedMediaIds.filter(
-    (id) => !visibleIds.includes(id),
-  );
-
-  const newlySelectedVisibleIds = visibleIds.filter(
-    (id) => !selectedMediaIds.includes(id),
-  );
-
+  const hiddenSelectedIds = selectedMediaIds.filter((id) => !visibleIds.includes(id));
+  const newlySelectedVisibleIds = visibleIds.filter((id) => !selectedMediaIds.includes(id));
   selectedMediaIds = [...hiddenSelectedIds, ...newlySelectedVisibleIds];
   updateMediaUI();
 }
 
-function openMediaLightbox(filename, event) {
-  event.stopPropagation();
-  document.getElementById("mediaLightboxImage").src =
-    `../uploads/media/${filename}`;
-  document.getElementById("mediaLightboxModal").style.display = "flex";
+function openMediaLightbox(filename, mediaType, event) {
+  if (event) event.stopPropagation();
+  const modal = document.getElementById("mediaLightboxModal");
+  const img = document.getElementById("mediaLightboxImage");
+  const vid = document.getElementById("mediaLightboxVideo");
+  const url = `../uploads/media/${filename}`;
+
+  if (mediaType === "video") {
+    if (img) img.style.display = "none";
+    if (vid) {
+      vid.src = url;
+      vid.style.display = "block";
+      vid.play().catch(() => {});
+    }
+  } else {
+    if (vid) { vid.pause(); vid.style.display = "none"; }
+    if (img) {
+      img.src = url;
+      img.style.display = "block";
+    }
+  }
+  if (modal) modal.style.display = "flex";
+}
+
+function closeMediaLightbox() {
+  const modal = document.getElementById("mediaLightboxModal");
+  const vid = document.getElementById("mediaLightboxVideo");
+  if (vid) { vid.pause(); vid.removeAttribute("src"); }
+  if (modal) modal.style.display = "none";
 }
 
 // === QUICK-TOGGLE FÜR STATUS & FEATURED ===

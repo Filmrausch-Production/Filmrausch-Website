@@ -372,8 +372,12 @@ include 'includes/admin_header.php';
                 </div>
 
                 <div class="admin-form-group">
-                    <label class="admin-label">Video URL (YouTube / Vimeo / MP4)</label>
-                    <input type="url" name="video_url" id="formVideo" class="admin-input" placeholder="https://...">
+                    <label class="admin-label">Video URL (YouTube / Vimeo / lokales MP4)</label>
+                    <div style="display: flex; gap: 8px; align-items: center;">
+                        <input type="text" name="video_url" id="formVideo" class="admin-input" style="margin: 0; flex: 1;" placeholder="https://... oder /uploads/media/...">
+                        <button type="button" class="admin-btn-outline admin-btn-small" style="white-space: nowrap;" onclick="openMediaManager({ mode: 'single', filterType: 'video', returnUrl: true, onSelect: (url) => { document.getElementById('formVideo').value = url; } })">Mediathek</button>
+                        <button type="button" class="admin-btn-delete admin-btn-small" onclick="document.getElementById('formVideo').value = '';" title="Video entfernen">✕</button>
+                    </div>
                 </div>
 
                 <div class="admin-form-row" style="margin-top: 20px;">

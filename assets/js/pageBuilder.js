@@ -1837,6 +1837,8 @@ function openBlockEditor(blockId, bypassPresetCheck = false) {
           case "url":
           case "number": {
             const inputType = type === "url" ? "text" : type;
+            const isVideoUrlField =
+              type === "url" && (key === "video_url" || key === "bg_video_url");
             const isAutoLoopProjectField =
               ((data.type === "projectCard" && key === "project_id") ||
                 (data.type === "projectCredits" &&
@@ -1845,8 +1847,25 @@ function openBlockEditor(blockId, bypassPresetCheck = false) {
               magicContext.inLoop;
             const autoLoopPlaceholder = isAutoLoopProjectField
               ? 'placeholder="Automatisch aus Query Loop"'
-              : "";
-            formFields += `<input type="${inputType}" id="input_content_${key}" class="admin-input" ${autoLoopPlaceholder} value="${escapeHtml(val)}" oninput="autoSaveBlockData('${blockId}')">`;
+              : isVideoUrlField
+                ? 'placeholder="YouTube-, Vimeo-URL oder lokales Video wählen"'
+                : "";
+
+            if (isVideoUrlField) {
+              formFields += `
+                <div style="display: flex; gap: 6px; align-items: center;">
+                  <input type="${inputType}" id="input_content_${key}" class="admin-input" style="margin: 0; flex: 1;" ${autoLoopPlaceholder} value="${escapeHtml(val)}" oninput="autoSaveBlockData('${blockId}')">
+                  <button type="button" class="admin-btn-outline admin-btn-small" style="white-space: nowrap;" onclick="openMediaManager({ mode: 'single', filterType: 'video', returnUrl: true, onSelect: (url) => {
+                    document.getElementById('input_content_${key}').value = url;
+                    autoSaveBlockData('${blockId}');
+                  }})" title="Lokales Video aus Medienbibliothek wählen">Mediathek</button>
+                  <button type="button" class="admin-btn-delete admin-btn-small" onclick="document.getElementById('input_content_${key}').value = ''; autoSaveBlockData('${blockId}');" title="Video entfernen">✕</button>
+                </div>
+              `;
+            } else {
+              formFields += `<input type="${inputType}" id="input_content_${key}" class="admin-input" ${autoLoopPlaceholder} value="${escapeHtml(val)}" oninput="autoSaveBlockData('${blockId}')">`;
+            }
+
             if (
               ((data.type === "projectCard" && key === "project_id") ||
                 (data.type === "projectCredits" && key === "credits_source")) &&
@@ -1865,12 +1884,13 @@ function openBlockEditor(blockId, bypassPresetCheck = false) {
           case "mMediaId": {
             const mode = type === "sMediaId" ? "single" : "multiple";
             formFields += `
-              <div style="display: flex; gap: 10px;">
-                <input type="text" id="input_content_${key}" class="admin-input" value="${escapeHtml(val)}" readonly placeholder="Media ID" onchange="autoSaveBlockData('${blockId}')">
-                <button type="button" class="admin-btn-outline" onclick="openMediaManager({ mode: '${mode}', onSelect: (res) => {
+              <div style="display: flex; gap: 6px; align-items: center;">
+                <input type="text" id="input_content_${key}" class="admin-input" style="margin: 0; flex: 1;" value="${escapeHtml(val)}" readonly placeholder="Kein Medium gewählt" onchange="autoSaveBlockData('${blockId}')">
+                <button type="button" class="admin-btn-outline admin-btn-small" onclick="openMediaManager({ mode: '${mode}', filterType: 'image', onSelect: (res) => {
                   document.getElementById('input_content_${key}').value = Array.isArray(res) ? res.join(', ') : res;
                   autoSaveBlockData('${blockId}');
                 }})">Wählen</button>
+                <button type="button" class="admin-btn-delete admin-btn-small" onclick="document.getElementById('input_content_${key}').value = ''; autoSaveBlockData('${blockId}');" title="Medium entfernen">✕</button>
               </div>
             `;
             break;

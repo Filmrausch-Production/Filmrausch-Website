@@ -1,7 +1,7 @@
 <?php
-// admin/api_media.php
+// admin/api_media.php – Enterprise Medien-API (Bilder, Videos MP4/WebM, SVG, GD-Optimierung, Projektbezug & Verwendungs-Check)
 require_once __DIR__ . '/../includes/db.php';
-require_once __DIR__ . '/auth.php'; // Schutz, damit nur Admins Bilder hochladen können
+require_once __DIR__ . '/auth.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -14,15 +14,215 @@ if (!($pdo instanceof PDO)) {
 
 $action = $_REQUEST['action'] ?? '';
 
-// === 1. BILD HOCHLADEN ===
+/**
+ * Erkennt den echten MIME-Typ einer hochgeladenen Datei über finfo, getimagesize und Magic-Bytes.
+ */
+function detectUploadedMimeType(string $tmpPath, string $ext): string
+{
+    $detected = '';
+    if (function_exists('finfo_open')) {
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        if ($finfo) {
+            $detected = (string)finfo_file($finfo, $tmpPath);
+            finfo_close($finfo);
+        }
+    }
+
+    if ($detected === '' && function_exists('getimagesize')) {
+        $imgInfo = @getimagesize($tmpPath);
+        if (is_array($imgInfo) && !empty($imgInfo['mime'])) {
+            $detected = (string)$imgInfo['mime'];
+        }
+    }
+
+    if ($detected === '' || $detected === 'application/octet-stream' || $detected === 'text/plain' || $detected === 'text/xml') {
+        $head = @file_get_contents($tmpPath, false, null, 0, 512);
+        if (is_string($head) && $head !== '') {
+            if ($ext === 'mp4' && strlen($head) >= 12 && substr($head, 4, 4) === 'ftyp') {
+                return 'video/mp4';
+            }
+            if ($ext === 'webm' && strncmp($head, "\x1A\x45\xDF\xA3", 4) === 0) {
+                return 'video/webm';
+            }
+            if ($ext === 'svg' && stripos($head, '<svg') !== false) {
+                return 'image/svg+xml';
+            }
+        }
+    }
+
+    return strtolower($detected);
+}
+
+/**
+ * Bereinigt hochgeladene SVG-Dateien gegen XSS (<script>, <foreignObject>, on*-Handler, javascript:-URIs).
+ */
+function sanitizeSvgContent(string $svg): string
+{
+    $svg = (string)preg_replace('#<(script|iframe|object|embed|foreignObject|audio|video)\b[^>]*>.*?</\1>#is', '', $svg);
+    $svg = (string)preg_replace('#<(script|iframe|object|embed|foreignObject)\b[^>]*/?>#is', '', $svg);
+    $svg = (string)preg_replace('/\s+on[a-zA-Z0-9_-]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $svg);
+    $svg = (string)preg_replace('/\b(href|xlink:href|src)\s*=\s*(["\']?)\s*(?:javascript|vbscript|data:text\/html)[^"\'>\s]*\2/i', '', $svg);
+    return $svg;
+}
+
+/**
+ * Optimiert große JPG/PNG/WEBP-Bilder optional per GD auf max. 2560 px Kantenlänge und Web-Kompression.
+ */
+function optimizeUploadedImage(string $destPath, string $mime, int $maxDim = 2560): bool
+{
+    if (!extension_loaded('gd')) {
+        return false;
+    }
+    $info = @getimagesize($destPath);
+    if (!is_array($info) || empty($info[0]) || empty($info[1])) {
+        return false;
+    }
+    $origW    = (int)$info[0];
+    $origH    = (int)$info[1];
+    $origSize = (int)(@filesize($destPath) ?: 0);
+
+    // Kleine Bilder (< 2560 px und < 350 KB) nicht unnötig neu komprimieren
+    if ($origW <= $maxDim && $origH <= $maxDim && $origSize > 0 && $origSize < 350 * 1024) {
+        return false;
+    }
+
+    $srcImg = null;
+    if ($mime === 'image/jpeg' && function_exists('imagecreatefromjpeg')) {
+        $srcImg = @imagecreatefromjpeg($destPath);
+    } elseif ($mime === 'image/png' && function_exists('imagecreatefrompng')) {
+        $srcImg = @imagecreatefrompng($destPath);
+    } elseif ($mime === 'image/webp' && function_exists('imagecreatefromwebp')) {
+        $srcImg = @imagecreatefromwebp($destPath);
+    }
+    if (!$srcImg) {
+        return false;
+    }
+
+    // EXIF-Orientierung bei Handy-/Kamera-JPGs automatisch korrigieren
+    if ($mime === 'image/jpeg' && function_exists('exif_read_data')) {
+        $exif = @exif_read_data($destPath);
+        $ori  = isset($exif['Orientation']) ? (int)$exif['Orientation'] : 1;
+        if ($ori === 3) {
+            $srcImg = imagerotate($srcImg, 180, 0);
+        } elseif ($ori === 6) {
+            $srcImg = imagerotate($srcImg, -90, 0);
+            [$origW, $origH] = [$origH, $origW];
+        } elseif ($ori === 8) {
+            $srcImg = imagerotate($srcImg, 90, 0);
+            [$origW, $origH] = [$origH, $origW];
+        }
+    }
+
+    $targetW = $origW;
+    $targetH = $origH;
+    $resized = false;
+    if ($origW > $maxDim || $origH > $maxDim) {
+        $scale   = min($maxDim / $origW, $maxDim / $origH);
+        $targetW = max(1, (int)round($origW * $scale));
+        $targetH = max(1, (int)round($origH * $scale));
+        $resized = true;
+    }
+
+    $dstImg = imagecreatetruecolor($targetW, $targetH);
+    if ($mime === 'image/png' || $mime === 'image/webp') {
+        imagealphablending($dstImg, false);
+        imagesavealpha($dstImg, true);
+        $transparent = imagecolorallocatealpha($dstImg, 0, 0, 0, 127);
+        imagefilledrectangle($dstImg, 0, 0, $targetW, $targetH, $transparent);
+    }
+    imagecopyresampled($dstImg, $srcImg, 0, 0, 0, 0, $targetW, $targetH, imagesx($srcImg), imagesy($srcImg));
+
+    $tmpOut = $destPath . '.opt';
+    $saved  = false;
+    if ($mime === 'image/jpeg') {
+        $saved = @imagejpeg($dstImg, $tmpOut, 85);
+    } elseif ($mime === 'image/png') {
+        $saved = @imagepng($dstImg, $tmpOut, 7);
+    } elseif ($mime === 'image/webp' && function_exists('imagewebp')) {
+        $saved = @imagewebp($dstImg, $tmpOut, 84);
+    }
+
+    imagedestroy($srcImg);
+    imagedestroy($dstImg);
+
+    if ($saved && is_file($tmpOut)) {
+        $newSize = (int)(@filesize($tmpOut) ?: 0);
+        if ($resized || ($newSize > 0 && $newSize < $origSize)) {
+            @rename($tmpOut, $destPath);
+            return true;
+        }
+        @unlink($tmpOut);
+    }
+    return false;
+}
+
+/**
+ * Ermittelt alle Verwendungen eines Mediums in Projekten und CMS-Seiten.
+ */
+function findMediaUsages(PDO $pdo, int $mediaId, string $filename): array
+{
+    $usages = [];
+
+    // 1. Projekte prüfen (Poster, Cover, Szenenbilder-Galerie, Video-URL)
+    $pStmt = $pdo->query("SELECT id, title, poster_image_id, cover_image_id, gallery_json, video_url FROM projects");
+    foreach ($pStmt->fetchAll(PDO::FETCH_ASSOC) as $proj) {
+        $pTitle = (string)$proj['title'];
+        if ((int)($proj['poster_image_id'] ?? 0) === $mediaId) {
+            $usages[] = ['type' => 'Projekt', 'label' => $pTitle, 'role' => 'Film-Poster'];
+        }
+        if ((int)($proj['cover_image_id'] ?? 0) === $mediaId) {
+            $usages[] = ['type' => 'Projekt', 'label' => $pTitle, 'role' => '16:9 Cover'];
+        }
+        if (!empty($proj['gallery_json'])) {
+            $gIds = json_decode((string)$proj['gallery_json'], true);
+            if (is_array($gIds) && in_array($mediaId, array_map('intval', $gIds), true)) {
+                $usages[] = ['type' => 'Projekt', 'label' => $pTitle, 'role' => 'Szenenbilder-Galerie'];
+            }
+        }
+        if ($filename !== '' && !empty($proj['video_url']) && strpos((string)$proj['video_url'], $filename) !== false) {
+            $usages[] = ['type' => 'Projekt', 'label' => $pTitle, 'role' => 'Projekt-Video'];
+        }
+    }
+
+    // 2. CMS-Seiten prüfen (content_json & SEO OpenGraph)
+    $pgStmt   = $pdo->query("SELECT id, title, slug, content_json, settings_json FROM pages");
+    $idRegex  = '/"(?:media_id|bg_media_id|cover_media_id)"\s*:\s*"?' . $mediaId . '"?(?=[,\}\]])/';
+    $galRegex = '/"images"\s*:\s*\[[^\]]*\b' . $mediaId . '\b[^\]]*\]/';
+    foreach ($pgStmt->fetchAll(PDO::FETCH_ASSOC) as $pg) {
+        $pgTitle = (string)$pg['title'] . ' (/' . (string)$pg['slug'] . ')';
+        $cJson   = (string)($pg['content_json'] ?? '');
+        $sJson   = (string)($pg['settings_json'] ?? '');
+
+        $inContent = ($cJson !== '') && (
+            preg_match($idRegex, $cJson)
+            || preg_match($galRegex, $cJson)
+            || ($filename !== '' && strpos($cJson, $filename) !== false)
+        );
+        if ($inContent) {
+            $usages[] = ['type' => 'Seite', 'label' => $pgTitle, 'role' => 'Page-Builder-Inhalt'];
+        }
+
+        if ($sJson !== '') {
+            $sArr = json_decode($sJson, true);
+            if (is_array($sArr) && (int)($sArr['seo']['og_image_id'] ?? 0) === $mediaId) {
+                $usages[] = ['type' => 'Seite', 'label' => $pgTitle, 'role' => 'SEO Social-Share-Bild'];
+            }
+        }
+    }
+
+    return $usages;
+}
+
+// === 1. MEDIUM HOCHLADEN (BILD, VIDEO MP4/WEBM ODER SVG) ===
 if ($action === 'upload' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!isset($_FILES['file'])) {
-        echo json_encode(['success' => false, 'message' => 'Keine Datei empfangen (evtl. Server-Limit post_max_size überschritten).']);
+        $postMax = ini_get('post_max_size') ?: '50M';
+        echo json_encode(['success' => false, 'message' => "Keine Datei empfangen (Server-Limit post_max_size: {$postMax})."]);
         exit;
     }
     if ($_FILES['file']['error'] !== UPLOAD_ERR_OK) {
         $errCode = (int)$_FILES['file']['error'];
-        $maxSize = ini_get('upload_max_filesize') ?: '2M';
+        $maxSize = ini_get('upload_max_filesize') ?: '50M';
         $errMsg  = ($errCode === UPLOAD_ERR_INI_SIZE || $errCode === UPLOAD_ERR_FORM_SIZE)
             ? "Datei ist zu groß (Server-Limit: {$maxSize})."
             : "Upload-Fehler (Code {$errCode}).";
@@ -31,71 +231,125 @@ if ($action === 'upload' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $file = $_FILES['file'];
-    $allowed_mimes = [
-        'image/jpeg' => ['jpg', 'jpeg'],
-        'image/png'  => ['png'],
-        'image/webp' => ['webp'],
-        'image/gif'  => ['gif'],
+    $ext  = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+
+    $allowedMap = [
+        'image/jpeg'    => ['exts' => ['jpg', 'jpeg'], 'type' => 'image'],
+        'image/png'     => ['exts' => ['png'],         'type' => 'image'],
+        'image/webp'    => ['exts' => ['webp'],        'type' => 'image'],
+        'image/gif'     => ['exts' => ['gif'],         'type' => 'image'],
+        'image/svg+xml' => ['exts' => ['svg'],         'type' => 'image'],
+        'video/mp4'     => ['exts' => ['mp4'],         'type' => 'video'],
+        'video/webm'    => ['exts' => ['webm'],        'type' => 'video'],
     ];
 
-    // Echte serverseitige Bild-Header-Prüfung (funktioniert mit & ohne ext-fileinfo)
-    $detected_mime = '';
-    if (function_exists('finfo_open')) {
-        $finfo = finfo_open(FILEINFO_MIME_TYPE);
-        if ($finfo) {
-            $detected_mime = (string)finfo_file($finfo, $file['tmp_name']);
-            finfo_close($finfo);
-        }
-    }
-    if ($detected_mime === '' && function_exists('getimagesize')) {
-        $imgInfo = @getimagesize($file['tmp_name']);
-        if (is_array($imgInfo) && !empty($imgInfo['mime'])) {
-            $detected_mime = (string)$imgInfo['mime'];
-        }
-    }
-    if ($detected_mime === '' && function_exists('mime_content_type')) {
-        $detected_mime = (string)mime_content_type($file['tmp_name']);
-    }
-
-    $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-    if (!isset($allowed_mimes[$detected_mime]) || !in_array($ext, $allowed_mimes[$detected_mime], true)) {
-        echo json_encode(['success' => false, 'message' => 'Nur gültige JPG-, PNG-, WEBP- und GIF-Dateien erlaubt.']);
+    $detectedMime = detectUploadedMimeType($file['tmp_name'], $ext);
+    if (!isset($allowedMap[$detectedMime]) || !in_array($ext, $allowedMap[$detectedMime]['exts'], true)) {
+        echo json_encode([
+            'success' => false,
+            'message' => 'Erlaubt sind JPG, PNG, WEBP, GIF, SVG sowie Videos im MP4- oder WebM-Format.',
+        ]);
         exit;
     }
 
-    $original_name = pathinfo($file['name'], PATHINFO_FILENAME);
+    $mediaType    = $allowedMap[$detectedMime]['type'];
+    $originalName = pathinfo($file['name'], PATHINFO_FILENAME);
+    $cleanName    = preg_replace('/[^a-z0-9_-]/', '-', strtolower($originalName));
+    $cleanName    = trim((string)preg_replace('/-+/', '-', (string)$cleanName), '-') ?: 'media';
+    $filename     = $cleanName . '_' . date('Ymd-His') . '_' . substr(bin2hex(random_bytes(3)), 0, 6) . '.' . $ext;
 
-    $clean_name = preg_replace('/[^a-z0-9_-]/', '-', strtolower($original_name));
-    $clean_name = preg_replace('/-+/', '-', $clean_name);
-    $clean_name = trim($clean_name, '-');
-
-    $timestamp = date('Ymd-His');
-
-    $filename = $clean_name . '_' . $timestamp . '.' . $ext;
-
-    $upload_dir = '../uploads/media/';
-    if (!is_dir($upload_dir)) mkdir($upload_dir, 0755, true);
-
-    if (move_uploaded_file($file['tmp_name'], $upload_dir . $filename)) {
-        $stmt = $pdo->prepare("INSERT INTO media (filename, alt_text, comment) VALUES (?, '', '')");
-        $stmt->execute([$filename]);
-
-        echo json_encode(['success' => true, 'media_id' => $pdo->lastInsertId(), 'filename' => $filename]);
-    } else {
-        echo json_encode(['success' => false, 'message' => 'Dateisystem-Fehler.']);
+    $uploadDir = __DIR__ . '/../uploads/media/';
+    if (!is_dir($uploadDir)) {
+        mkdir($uploadDir, 0755, true);
     }
+    $destPath = $uploadDir . $filename;
+
+    if (!move_uploaded_file($file['tmp_name'], $destPath)) {
+        echo json_encode(['success' => false, 'message' => 'Dateisystem-Fehler beim Speichern.']);
+        exit;
+    }
+
+    $optimized    = false;
+    $keepOriginal = !empty($_POST['keep_original']);
+
+    if ($detectedMime === 'image/svg+xml') {
+        $rawSvg = (string)@file_get_contents($destPath);
+        @file_put_contents($destPath, sanitizeSvgContent($rawSvg));
+    } elseif ($mediaType === 'image' && !$keepOriginal && in_array($detectedMime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+        $optimized = optimizeUploadedImage($destPath, $detectedMime, 2560);
+    }
+
+    $fileSize = (int)(@filesize($destPath) ?: 0);
+    $width    = null;
+    $height   = null;
+    if ($mediaType === 'image' && $detectedMime !== 'image/svg+xml') {
+        $dim = @getimagesize($destPath);
+        if (is_array($dim)) {
+            $width  = (int)$dim[0];
+            $height = (int)$dim[1];
+        }
+    }
+
+    $projectId = (!empty($_POST['project_id']) && is_numeric($_POST['project_id']) && (int)$_POST['project_id'] > 0)
+        ? (int)$_POST['project_id']
+        : null;
+
+    $stmt = $pdo->prepare("
+        INSERT INTO media (filename, media_type, mime_type, file_size, width, height, alt_text, comment, tags, project_id)
+        VALUES (?, ?, ?, ?, ?, ?, '', '', '', ?)
+    ");
+    $stmt->execute([$filename, $mediaType, $detectedMime, $fileSize, $width, $height, $projectId]);
+
+    echo json_encode([
+        'success'    => true,
+        'media_id'   => (int)$pdo->lastInsertId(),
+        'filename'   => $filename,
+        'media_type' => $mediaType,
+        'file_size'  => $fileSize,
+        'width'      => $width,
+        'height'     => $height,
+        'optimized'  => $optimized,
+    ], JSON_UNESCAPED_UNICODE);
     exit;
 }
 
-// === 2. BILDER ABRUFEN ===
+// === 2. MEDIEN & PROJEKT-LISTE ABRUFEN ===
 if ($action === 'get_media' && $_SERVER['REQUEST_METHOD'] === 'GET') {
-    $stmt = $pdo->query("SELECT * FROM media ORDER BY created_at DESC");
-    $media = $stmt->fetchAll(PDO::FETCH_ASSOC);
-    echo json_encode(['success' => true, 'data' => $media]);
+    $stmt = $pdo->query("
+        SELECT m.*, p.title AS project_title
+        FROM media m
+        LEFT JOIN projects p ON m.project_id = p.id
+        ORDER BY m.created_at DESC, m.id DESC
+    ");
+    $media    = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $projects = $pdo->query("SELECT id, title FROM projects ORDER BY title ASC")->fetchAll(PDO::FETCH_ASSOC);
+
+    echo json_encode([
+        'success'          => true,
+        'data'             => $media,
+        'projects'         => $projects,
+        'max_upload_label' => ini_get('upload_max_filesize') ?: '50M',
+    ], JSON_UNESCAPED_UNICODE);
     exit;
 }
 
-// === 3. METADATEN UPDATEN (unterstützt Einzel- & Mehrfach-Bearbeitung ohne Datenverlust) ===
+// === 3. VERWENDUNGS-CHECK (WO WIRD DIESES MEDIUM GENUTZT?) ===
+if ($action === 'get_usage' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    $id = (int)($_GET['id'] ?? 0);
+    if ($id <= 0) {
+        echo json_encode(['success' => true, 'usages' => []]);
+        exit;
+    }
+    $fStmt = $pdo->prepare("SELECT filename FROM media WHERE id = ? LIMIT 1");
+    $fStmt->execute([$id]);
+    $filename = (string)($fStmt->fetchColumn() ?: '');
+
+    $usages = findMediaUsages($pdo, $id, $filename);
+    echo json_encode(['success' => true, 'usages' => $usages], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+// === 4. METADATEN UPDATEN (EINZEL- & MEHRFACH-BEARBEITUNG) ===
 if ($action === 'update_media' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $id      = (int)($_POST['id'] ?? 0);
     $updates = [];
@@ -113,6 +367,11 @@ if ($action === 'update_media' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $updates[] = 'tags = ?';
         $params[]  = trim((string)$_POST['tags']);
     }
+    if (array_key_exists('project_id', $_POST)) {
+        $rawPid    = trim((string)$_POST['project_id']);
+        $updates[] = 'project_id = ?';
+        $params[]  = ($rawPid !== '' && is_numeric($rawPid) && (int)$rawPid > 0) ? (int)$rawPid : null;
+    }
 
     if ($id > 0 && !empty($updates)) {
         $params[] = $id;
@@ -124,7 +383,7 @@ if ($action === 'update_media' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     exit;
 }
 
-// === 4. BILD LÖSCHEN ===
+// === 5. MEDIUM LÖSCHEN ===
 if ($action === 'delete_media' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $id = (int)($_POST['id'] ?? 0);
 
@@ -133,13 +392,14 @@ if ($action === 'delete_media' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $filename = $stmt->fetchColumn();
 
     if ($filename) {
-        $filepath = '../uploads/media/' . $filename;
-        if (file_exists($filepath)) unlink($filepath); // Datei vom Server löschen
-
+        $filepath = __DIR__ . '/../uploads/media/' . $filename;
+        if (is_file($filepath)) {
+            @unlink($filepath);
+        }
         $pdo->prepare("DELETE FROM media WHERE id = ?")->execute([$id]);
         echo json_encode(['success' => true]);
     } else {
-        echo json_encode(['success' => false, 'message' => 'Bild nicht gefunden.']);
+        echo json_encode(['success' => false, 'message' => 'Medium nicht gefunden.']);
     }
     exit;
 }
