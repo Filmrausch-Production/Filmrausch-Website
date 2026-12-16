@@ -425,6 +425,7 @@ let allMediaProjects = [];
 let isMediaEditMode = false;
 let initialMediaMetaState = "";
 let lastClickedMediaId = null;
+let mediaFilterState = { type: "all", project: "all", task: "", tag: "" };
 
 function formatMediaBytes(bytes) {
   const b = Number(bytes) || 0;
@@ -455,18 +456,7 @@ function isMediaMetaDirty() {
 }
 
 function populateMediaProjectSelects() {
-  const filterSel = document.getElementById("mediaProjectFilter");
   const editSel = document.getElementById("mediaProjectSelect");
-
-  if (filterSel) {
-    const prev = filterSel.value || "all";
-    filterSel.innerHTML =
-      '<option value="all">Alle Projekte</option><option value="none">Ohne Projektbezug</option>' +
-      allMediaProjects
-        .map((p) => `<option value="${Number(p.id)}">${escapeAdminHtml(p.title)}</option>`)
-        .join("");
-    filterSel.value = Array.from(filterSel.options).some((o) => o.value === prev) ? prev : "all";
-  }
 
   if (editSel) {
     const prev = editSel.value || "";
@@ -476,6 +466,128 @@ function populateMediaProjectSelects() {
         .map((p) => `<option value="${Number(p.id)}">${escapeAdminHtml(p.title)}</option>`)
         .join("");
     editSel.value = prev;
+  }
+}
+
+function toggleMediaFilterSidebar() {
+  const body = document.getElementById("mediaModalBody");
+  if (body) body.classList.toggle("is-filter-collapsed");
+}
+
+function setMediaFilter(key, value) {
+  if (key === "task" || key === "tag") {
+    mediaFilterState[key] = mediaFilterState[key] === value ? "" : value;
+  } else {
+    mediaFilterState[key] = value;
+  }
+  renderMedia();
+}
+
+function resetMediaFilters() {
+  mediaFilterState = { type: "all", project: "all", task: "", tag: "" };
+  const searchEl = document.getElementById("mediaSearchInput");
+  if (searchEl) searchEl.value = "";
+  renderMedia();
+}
+
+function renderMediaFilterSidebar() {
+  const typeList = document.getElementById("mediaFilterTypeList");
+  const taskList = document.getElementById("mediaFilterTaskList");
+  const projList = document.getElementById("mediaFilterProjectList");
+  const tagList = document.getElementById("mediaFilterTagList");
+  const resetBtn = document.getElementById("mediaFilterResetBtn");
+  if (!typeList || !taskList || !projList || !tagList) return;
+
+  const total = allMediaData.length;
+  const imgCount = allMediaData.filter((m) => m.media_type === "image").length;
+  const vidCount = allMediaData.filter((m) => m.media_type === "video").length;
+  const svgCount = allMediaData.filter((m) => /\.svg$/i.test(m.filename || "")).length;
+
+  const noProjCount = allMediaData.filter((m) => !m.project_id).length;
+  const noAltCount = allMediaData.filter(
+    (m) => m.media_type === "image" && !String(m.alt_text || "").trim(),
+  ).length;
+  const noTagsCount = allMediaData.filter((m) => !String(m.tags || "").trim()).length;
+
+  const mkBtn = (label, count, isActive, onClickCode, extraClass = "") =>
+    `<button type="button" class="media-filter-btn ${isActive ? "is-active" : ""} ${extraClass}" onclick="${onClickCode}">` +
+    `<span class="media-filter-btn-label" title="${escapeAdminHtml(label)}">${escapeAdminHtml(label)}</span>` +
+    `<span class="media-filter-count">${count}</span>` +
+    `</button>`;
+
+  typeList.innerHTML = [
+    mkBtn("Alle Medien", total, mediaFilterState.type === "all", "setMediaFilter('type','all')"),
+    mkBtn("Bilder", imgCount, mediaFilterState.type === "image", "setMediaFilter('type','image')"),
+    mkBtn("Videos", vidCount, mediaFilterState.type === "video", "setMediaFilter('type','video')"),
+    ...(svgCount > 0
+      ? [mkBtn("SVGs / Logos", svgCount, mediaFilterState.type === "svg", "setMediaFilter('type','svg')")]
+      : []),
+  ].join("");
+
+  taskList.innerHTML = [
+    mkBtn("Ohne Projektbezug", noProjCount, mediaFilterState.task === "no_project", "setMediaFilter('task','no_project')", noProjCount > 0 ? "is-task-warn" : ""),
+    mkBtn("Ohne Alt-Text (SEO)", noAltCount, mediaFilterState.task === "no_alt", "setMediaFilter('task','no_alt')", noAltCount > 0 ? "is-task-warn" : ""),
+    mkBtn("Ohne Tags", noTagsCount, mediaFilterState.task === "no_tags", "setMediaFilter('task','no_tags')", noTagsCount > 0 ? "is-task-warn" : ""),
+  ].join("");
+
+  const projCounts = new Map();
+  allMediaData.forEach((m) => {
+    if (m.project_id) {
+      const pid = String(m.project_id);
+      projCounts.set(pid, (projCounts.get(pid) || 0) + 1);
+    }
+  });
+
+  const projBtns = [
+    mkBtn("Alle Projekte", total, mediaFilterState.project === "all", "setMediaFilter('project','all')"),
+    mkBtn("Ohne Projekt", noProjCount, mediaFilterState.project === "none", "setMediaFilter('project','none')"),
+  ];
+  allMediaProjects.forEach((p) => {
+    const pid = String(p.id);
+    const cnt = projCounts.get(pid) || 0;
+    projBtns.push(
+      mkBtn(p.title, cnt, mediaFilterState.project === pid, `setMediaFilter('project','${pid}')`),
+    );
+  });
+  projList.innerHTML = projBtns.join("");
+
+  const tagCounts = new Map();
+  allMediaData.forEach((m) => {
+    String(m.tags || "")
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean)
+      .forEach((t) => {
+        const key = t.toLowerCase();
+        const prev = tagCounts.get(key) || { label: t, count: 0 };
+        prev.count += 1;
+        tagCounts.set(key, prev);
+      });
+  });
+
+  const sortedTags = Array.from(tagCounts.entries())
+    .sort((a, b) => b[1].count - a[1].count || a[1].label.localeCompare(b[1].label, "de"))
+    .slice(0, 20);
+
+  if (sortedTags.length === 0) {
+    tagList.innerHTML = '<span style="font-size:0.75rem; opacity:0.45; padding: 0 4px;">Noch keine Tags vergeben</span>';
+  } else {
+    tagList.innerHTML = sortedTags
+      .map(([key, info]) => {
+        const activeCls = mediaFilterState.tag === key ? "is-active" : "";
+        return `<button type="button" class="media-filter-tag-pill ${activeCls}" onclick="setMediaFilter('tag', ${escapeAdminHtml(JSON.stringify(key))})">${escapeAdminHtml(info.label)} (${info.count})</button>`;
+      })
+      .join("");
+  }
+
+  if (resetBtn) {
+    const hasFilter =
+      mediaFilterState.type !== "all" ||
+      mediaFilterState.project !== "all" ||
+      mediaFilterState.task !== "" ||
+      mediaFilterState.tag !== "" ||
+      Boolean((document.getElementById("mediaSearchInput")?.value || "").trim());
+    resetBtn.style.display = hasFilter ? "inline" : "none";
   }
 }
 
@@ -498,12 +610,14 @@ function openMediaManager(config) {
   isMediaEditMode = false;
   document.getElementById("mediaModalBody").classList.remove("is-editing");
 
-  const typeFilter = document.getElementById("mediaTypeFilter");
-  if (typeFilter) {
-    typeFilter.value = ["image", "video", "all"].includes(currentMediaConfig.filterType)
+  mediaFilterState = {
+    type: ["image", "video", "svg", "all"].includes(currentMediaConfig.filterType)
       ? currentMediaConfig.filterType
-      : "all";
-  }
+      : "all",
+    project: "all",
+    task: "",
+    tag: "",
+  };
 
   const toggleEditBtn = document.getElementById("mediaToggleEditBtn");
   const selectBtn = document.getElementById("mediaSelectBtn");
@@ -536,8 +650,7 @@ function openStandaloneMediaLibrary() {
   selectedMediaIds = [];
   isMediaEditMode = true;
 
-  const typeFilter = document.getElementById("mediaTypeFilter");
-  if (typeFilter) typeFilter.value = "all";
+  mediaFilterState = { type: "all", project: "all", task: "", tag: "" };
 
   const bodyEl = document.getElementById("mediaModalBody");
   const toggleEditBtn = document.getElementById("mediaToggleEditBtn");
@@ -586,8 +699,7 @@ function closeMediaManager(force = false) {
   if (searchEl) searchEl.value = "";
   const sortEl = document.getElementById("mediaSortSelect");
   if (sortEl) sortEl.value = "newest";
-  const projEl = document.getElementById("mediaProjectFilter");
-  if (projEl) projEl.value = "all";
+  mediaFilterState = { type: "all", project: "all", task: "", tag: "" };
   const selTools = document.getElementById("mediaSelectionTools");
   if (selTools) selTools.style.display = "none";
   updateMediaUI();
@@ -692,7 +804,7 @@ async function processMediaFileList(fileList) {
   const progWrap = document.getElementById("mediaUploadProgress");
   const progBar = document.getElementById("mediaUploadProgressBar");
   const keepOriginal = Boolean(document.getElementById("mediaKeepOriginal")?.checked);
-  const activeProjFilter = document.getElementById("mediaProjectFilter")?.value || "all";
+  const activeProjFilter = mediaFilterState.project || "all";
   const autoProjectId = activeProjFilter !== "all" && activeProjFilter !== "none" ? Number(activeProjFilter) : null;
 
   if (uploadZone) uploadZone.classList.add("is-uploading");
@@ -1249,16 +1361,34 @@ function toggleMediaViewMode() {
 function renderMedia() {
   const grid = document.getElementById("mediaGalleryGrid");
   if (!grid) return;
+  renderMediaFilterSidebar();
+
   const searchQuery = (document.getElementById("mediaSearchInput")?.value || "").toLowerCase();
-  const typeFilter = document.getElementById("mediaTypeFilter")?.value || "all";
-  const projectFilter = document.getElementById("mediaProjectFilter")?.value || "all";
+  const typeFilter = mediaFilterState.type || "all";
+  const projectFilter = mediaFilterState.project || "all";
+  const taskFilter = mediaFilterState.task || "";
+  const tagFilter = mediaFilterState.tag || "";
   const sortValue = document.getElementById("mediaSortSelect")?.value || "newest";
 
   let filteredData = allMediaData.filter((m) => {
-    if (typeFilter !== "all" && m.media_type !== typeFilter) return false;
+    if (typeFilter === "svg") {
+      if (!/\.svg$/i.test(m.filename || "")) return false;
+    } else if (typeFilter !== "all" && m.media_type !== typeFilter) {
+      return false;
+    }
     if (projectFilter === "none" && m.project_id) return false;
     if (projectFilter !== "all" && projectFilter !== "none" && String(m.project_id || "") !== projectFilter) {
       return false;
+    }
+    if (taskFilter === "no_project" && m.project_id) return false;
+    if (taskFilter === "no_alt" && (m.media_type !== "image" || String(m.alt_text || "").trim() !== "")) return false;
+    if (taskFilter === "no_tags" && String(m.tags || "").trim() !== "") return false;
+    if (tagFilter !== "") {
+      const mTags = String(m.tags || "")
+        .split(",")
+        .map((t) => t.trim().toLowerCase())
+        .filter(Boolean);
+      if (!mTags.includes(tagFilter)) return false;
     }
     const str = `${m.filename} ${m.alt_text || ""} ${m.tags || ""} ${m.comment || ""} ${m.project_title || ""}`.toLowerCase();
     return str.includes(searchQuery);

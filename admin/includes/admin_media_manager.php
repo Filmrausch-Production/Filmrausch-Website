@@ -14,20 +14,38 @@ define('FILMRAUSCH_MEDIA_MODAL_INCLUDED', true);
         <input type="file" id="mediaFileInput" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml,video/mp4,video/webm" style="display: none;" onchange="uploadMediaFiles(this)">
 
         <div class="media-modal-body" id="mediaModalBody">
+            <!-- Linke Spalte: Übersicht, Aufgaben & Filter -->
+            <aside class="media-filter-sidebar" id="mediaFilterSidebar">
+                <div class="media-filter-header">
+                    <span>Filter &amp; Aufgaben</span>
+                    <button type="button" class="media-filter-reset" id="mediaFilterResetBtn" style="display: none;" onclick="resetMediaFilters()">Zurücksetzen</button>
+                </div>
+
+                <div class="media-filter-section">
+                    <div class="media-filter-title">Medientyp</div>
+                    <div id="mediaFilterTypeList" class="media-filter-list"></div>
+                </div>
+
+                <div class="media-filter-section">
+                    <div class="media-filter-title">Aufgaben</div>
+                    <div id="mediaFilterTaskList" class="media-filter-list"></div>
+                </div>
+
+                <div class="media-filter-section">
+                    <div class="media-filter-title">Projekte</div>
+                    <div id="mediaFilterProjectList" class="media-filter-list"></div>
+                </div>
+
+                <div class="media-filter-section">
+                    <div class="media-filter-title">Tags</div>
+                    <div id="mediaFilterTagList" class="media-filter-tags"></div>
+                </div>
+            </aside>
+
             <div class="media-main-area">
                 <div class="media-toolbar-row">
+                    <button type="button" class="admin-btn-outline admin-btn-small" id="mediaFilterToggleBtn" onclick="toggleMediaFilterSidebar()" title="Filter-Spalte ein-/ausblenden">Filter</button>
                     <input type="text" id="mediaSearchInput" class="admin-input" style="flex: 1; min-width: 180px; margin: 0;" placeholder="Suchen (Name, Tags, Notiz, Projekt)…" oninput="renderMedia()">
-
-                    <select id="mediaTypeFilter" class="admin-input" style="width: auto; margin: 0;" onchange="renderMedia()" title="Nach Medientyp filtern">
-                        <option value="all">Alle Medien</option>
-                        <option value="image">Nur Bilder</option>
-                        <option value="video">Nur Videos</option>
-                    </select>
-
-                    <select id="mediaProjectFilter" class="admin-input" style="width: auto; max-width: 210px; margin: 0;" onchange="renderMedia()" title="Nach Filmprojekt filtern">
-                        <option value="all">Alle Projekte</option>
-                        <option value="none">Ohne Projektbezug</option>
-                    </select>
 
                     <select id="mediaSortSelect" class="admin-input" style="width: auto; margin: 0;" onchange="renderMedia()">
                         <option value="newest">Neueste zuerst</option>
