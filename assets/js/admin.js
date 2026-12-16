@@ -424,6 +424,7 @@ let allMediaData = [];
 let allMediaProjects = [];
 let isMediaEditMode = false;
 let initialMediaMetaState = "";
+let lastClickedMediaId = null;
 
 function formatMediaBytes(bytes) {
   const b = Number(bytes) || 0;
@@ -565,6 +566,7 @@ function closeMediaManager(force = false) {
   }
 
   initialMediaMetaState = "";
+  lastClickedMediaId = null;
   const sidebarVid = document.getElementById("mediaSidebarVideoPreview");
   if (sidebarVid) { sidebarVid.pause(); sidebarVid.removeAttribute("src"); }
   document.getElementById("mediaManagerModal").classList.remove("active");
@@ -698,6 +700,7 @@ async function processMediaFileList(fileList) {
   if (progBar) progBar.style.width = "0%";
 
   const errors = [];
+  const newlyUploadedIds = [];
   for (let i = 0; i < files.length; i++) {
     const file = files[i];
     if (uploadLabel) {
@@ -707,7 +710,9 @@ async function processMediaFileList(fileList) {
       const totalPct = Math.round(((i + ratio) / files.length) * 100);
       if (progBar) progBar.style.width = totalPct + "%";
     });
-    if (!result || !result.success) {
+    if (result && result.success && result.media_id) {
+      newlyUploadedIds.push(Number(result.media_id));
+    } else {
       errors.push(`${file.name}: ${result?.message || "Upload fehlgeschlagen"}`);
     }
   }
@@ -722,7 +727,18 @@ async function processMediaFileList(fileList) {
   if (errors.length > 0) {
     alert("Hinweis beim Upload:\n" + errors.join("\n"));
   }
-  loadMedia();
+
+  await loadMedia();
+
+  // Alle frisch hochgeladenen Medien automatisch auswählen (direkt bereit für Projekt-/Tag-Zuordnung!)
+  if (newlyUploadedIds.length > 0) {
+    selectedMediaIds =
+      !isMediaEditMode && currentMediaConfig.mode === "single"
+        ? [newlyUploadedIds[0]]
+        : newlyUploadedIds;
+    lastClickedMediaId = selectedMediaIds[selectedMediaIds.length - 1];
+    updateMediaUI();
+  }
 }
 
 async function uploadMediaFiles(input) {
@@ -761,28 +777,189 @@ async function uploadMediaFiles(input) {
   });
 })();
 
-function toggleMediaSelection(id, force = false) {
+function toggleMediaSelection(id, event = null, force = false) {
+  const isCtrl = Boolean(event && (event.ctrlKey || event.metaKey));
+  const isShift = Boolean(event && event.shiftKey);
+
+  if (isShift && window.getSelection) {
+    try { window.getSelection().removeAllRanges(); } catch (e) {}
+  }
+
   if (!force && isMediaMetaDirty() && window.FilmrauschGuard) {
+    const savedEv = { ctrlKey: isCtrl, metaKey: isCtrl, shiftKey: isShift };
     window.FilmrauschGuard.confirmLeave({
       message:
         "Du hast ungespeicherte Änderungen an den Mediendetails. Wenn du jetzt die Auswahl änderst, gehen diese verloren.",
       saveLabel: "Speichern & wechseln",
-      onDiscard: () => toggleMediaSelection(id, true),
+      onDiscard: () => toggleMediaSelection(id, savedEv, true),
       onSave: () => updateMediaDetails(),
-      onAfterSave: () => toggleMediaSelection(id, true),
+      onAfterSave: () => toggleMediaSelection(id, savedEv, true),
     });
     return;
   }
 
-  if (!isMediaEditMode && currentMediaConfig.mode === "single") {
+  const allowMulti = isMediaEditMode || currentMediaConfig.mode === "multiple";
+
+  if (!allowMulti) {
+    // Reiner Single-Picker: normaler Klick wählt genau ein Medium aus (oder ab)
     selectedMediaIds = selectedMediaIds.includes(id) ? [] : [id];
-  } else {
+    lastClickedMediaId = selectedMediaIds.length ? id : null;
+  } else if (isShift && lastClickedMediaId !== null) {
+    // Shift + Klick: Bereich vom zuletzt ausgewählten bis zum angeklickten Medium auswählen
+    const visibleIds = Array.from(document.querySelectorAll(".media-gallery .media-item"))
+      .map((el) => parseInt(el.id.replace("media-item-", ""), 10))
+      .filter((n) => !Number.isNaN(n));
+    const startIdx = visibleIds.indexOf(lastClickedMediaId);
+    const endIdx = visibleIds.indexOf(id);
+
+    if (startIdx !== -1 && endIdx !== -1) {
+      const from = Math.min(startIdx, endIdx);
+      const to = Math.max(startIdx, endIdx);
+      const rangeIds = visibleIds.slice(from, to + 1);
+      if (isCtrl) {
+        selectedMediaIds = Array.from(new Set([...selectedMediaIds, ...rangeIds]));
+      } else {
+        selectedMediaIds = rangeIds;
+      }
+    } else {
+      selectedMediaIds = [id];
+      lastClickedMediaId = id;
+    }
+  } else if (isCtrl) {
+    // Strg/Cmd + Klick: Einzelnes Medium zur Auswahl hinzufügen oder wieder abwählen
     const index = selectedMediaIds.indexOf(id);
-    if (index === -1) selectedMediaIds.push(id);
-    else selectedMediaIds.splice(index, 1);
+    if (index === -1) {
+      selectedMediaIds.push(id);
+      lastClickedMediaId = id;
+    } else {
+      selectedMediaIds.splice(index, 1);
+      lastClickedMediaId = selectedMediaIds.length ? selectedMediaIds[selectedMediaIds.length - 1] : null;
+    }
+  } else {
+    // Standard-Klick (ohne Strg / Shift): immer genau dieses eine Medium auswählen
+    selectedMediaIds = [id];
+    lastClickedMediaId = id;
   }
+
   updateMediaUI();
 }
+
+// === TAG-AUTOCOMPLETE FÜR DIE MEDIATHEK-SIDEBAR ===
+function getAllUniqueMediaTags() {
+  const tagMap = new Map();
+  allMediaData.forEach((m) => {
+    String(m.tags || "")
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean)
+      .forEach((t) => {
+        const key = t.toLowerCase();
+        if (!tagMap.has(key)) tagMap.set(key, t);
+      });
+  });
+  return Array.from(tagMap.values()).sort((a, b) => a.localeCompare(b, "de"));
+}
+
+(function initMediaTagsAutocomplete() {
+  const input = document.getElementById("mediaTags");
+  const list = document.getElementById("mediaTagSuggestions");
+  if (!input || !list) return;
+
+  let activeIndex = -1;
+
+  function hideSuggestions() {
+    list.style.display = "none";
+    list.innerHTML = "";
+    activeIndex = -1;
+  }
+
+  function applySuggestion(chosenTag) {
+    const raw = input.value;
+    const parts = raw.split(",");
+    parts.pop();
+    const prefix = parts.map((p) => p.trim()).filter(Boolean);
+    if (!prefix.some((p) => p.toLowerCase() === chosenTag.toLowerCase())) {
+      prefix.push(chosenTag);
+    }
+    input.value = prefix.join(", ") + ", ";
+    input.focus();
+    hideSuggestions();
+  }
+
+  function renderSuggestions() {
+    const raw = input.value;
+    if (raw.trim() === "...") {
+      hideSuggestions();
+      return;
+    }
+    const parts = raw.split(",");
+    const currentQuery = (parts[parts.length - 1] || "").trim().toLowerCase();
+    const alreadyUsed = new Set(
+      parts
+        .slice(0, -1)
+        .map((p) => p.trim().toLowerCase())
+        .filter(Boolean),
+    );
+
+    const allTags = getAllUniqueMediaTags();
+    const matches = allTags
+      .filter((t) => {
+        const tl = t.toLowerCase();
+        if (alreadyUsed.has(tl)) return false;
+        return currentQuery === "" || tl.includes(currentQuery);
+      })
+      .slice(0, 8);
+
+    if (matches.length === 0) {
+      hideSuggestions();
+      return;
+    }
+
+    activeIndex = -1;
+    list.innerHTML = matches
+      .map(
+        (t) =>
+          `<button type="button" class="media-tag-suggestion-item" data-tag="${escapeAdminHtml(t)}">${escapeAdminHtml(t)}</button>`,
+      )
+      .join("");
+    list.style.display = "block";
+
+    list.querySelectorAll(".media-tag-suggestion-item").forEach((btn) => {
+      btn.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        applySuggestion(btn.getAttribute("data-tag") || "");
+      });
+    });
+  }
+
+  input.addEventListener("input", renderSuggestions);
+  input.addEventListener("focus", renderSuggestions);
+  input.addEventListener("blur", () => setTimeout(hideSuggestions, 120));
+  input.addEventListener("keydown", (e) => {
+    if (list.style.display === "none") return;
+    const btns = Array.from(list.querySelectorAll(".media-tag-suggestion-item"));
+    if (btns.length === 0) return;
+
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      activeIndex = (activeIndex + 1) % btns.length;
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      activeIndex = (activeIndex - 1 + btns.length) % btns.length;
+    } else if ((e.key === "Enter" || e.key === "Tab") && activeIndex >= 0) {
+      e.preventDefault();
+      applySuggestion(btns[activeIndex].getAttribute("data-tag") || "");
+      return;
+    } else if (e.key === "Escape") {
+      hideSuggestions();
+      return;
+    } else {
+      return;
+    }
+
+    btns.forEach((b, i) => b.classList.toggle("is-active", i === activeIndex));
+  });
+})();
 
 async function loadMediaUsageForSidebar(mediaId) {
   const usageBox = document.getElementById("mediaUsageBox");
@@ -1108,7 +1285,7 @@ function renderMedia() {
     div.className = "media-item";
     if (selectedMediaIds.includes(media.id)) div.classList.add("selected");
     div.id = `media-item-${media.id}`;
-    div.onclick = () => toggleMediaSelection(media.id);
+    div.onclick = (event) => toggleMediaSelection(media.id, event);
 
     const isVideo = media.media_type === "video";
     const isSvg = /\.svg$/i.test(media.filename || "");

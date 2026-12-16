@@ -99,9 +99,10 @@ define('FILMRAUSCH_MEDIA_MODAL_INCLUDED', true);
                     <label class="admin-label" for="mediaAltText">Alt-Text (SEO)</label>
                     <input type="text" id="mediaAltText" class="admin-input" placeholder="Bildbeschreibung für Suchmaschinen">
                 </div>
-                <div class="admin-form-group">
+                <div class="admin-form-group" style="position: relative;">
                     <label class="admin-label" for="mediaTags">Tags (kommagetrennt)</label>
-                    <input type="text" id="mediaTags" class="admin-input" placeholder="z. B. dreh, portrait, poster">
+                    <input type="text" id="mediaTags" class="admin-input" autocomplete="off" placeholder="z. B. dreh, portrait, poster">
+                    <div class="media-tag-suggestions" id="mediaTagSuggestions" style="display: none;"></div>
                 </div>
                 <div class="admin-form-group">
                     <label class="admin-label" for="mediaComment">Kommentar / Notiz</label>
