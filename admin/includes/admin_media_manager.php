@@ -13,7 +13,7 @@ define('FILMRAUSCH_MEDIA_MODAL_INCLUDED', true);
 
         <input type="file" id="mediaFileInput" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml,video/mp4,video/webm" style="display: none;" onchange="uploadMediaFiles(this)">
 
-        <div class="media-modal-body" id="mediaModalBody">
+        <div class="media-modal-body is-filter-collapsed" id="mediaModalBody">
             <!-- Linke Spalte: Übersicht, Aufgaben & Filter -->
             <aside class="media-filter-sidebar" id="mediaFilterSidebar">
                 <div class="media-filter-header">
@@ -47,13 +47,15 @@ define('FILMRAUSCH_MEDIA_MODAL_INCLUDED', true);
 
             <div class="media-main-area">
                 <div class="media-toolbar-row">
-                    <button type="button" class="admin-btn-outline admin-btn-small" id="mediaFilterToggleBtn" onclick="toggleMediaFilterSidebar()" title="Filter-Spalte ein-/ausblenden">‹ Filter</button>
+                    <button type="button" class="admin-btn-outline admin-btn-small" id="mediaFilterToggleBtn" onclick="toggleMediaFilterSidebar()" title="Filter-Spalte ein-/ausblenden">Filter ›</button>
                     <input type="text" id="mediaSearchInput" class="admin-input" style="flex: 1; min-width: 160px; margin: 0;" placeholder="Suchen (Name, Tags, Notiz, Projekt)…" oninput="renderMedia()">
 
-                    <div class="media-size-control" id="mediaGridSizeControl" title="Kachelgröße im Grid anpassen">
-                        <span class="media-size-label">Größe</span>
-                        <input type="range" id="mediaGridSizeSlider" min="110" max="280" step="10" value="180" oninput="setMediaGridTileSize(this.value)">
-                    </div>
+                    <select id="mediaGridSizeSelect" class="admin-input" style="width: auto; margin: 0;" onchange="setMediaGridTileSize(this.value)" title="Kachelgröße im Grid">
+                        <option value="120">Größe: Klein</option>
+                        <option value="180" selected>Größe: Mittel</option>
+                        <option value="230">Größe: Groß</option>
+                        <option value="280">Größe: Sehr groß</option>
+                    </select>
 
                     <select id="mediaSortSelect" class="admin-input" style="width: auto; margin: 0;" onchange="renderMedia()">
                         <option value="newest">Neueste zuerst</option>
@@ -66,11 +68,12 @@ define('FILMRAUSCH_MEDIA_MODAL_INCLUDED', true);
                     <button type="button" class="admin-btn-outline" onclick="toggleMediaViewMode()">Grid / Liste</button>
                 </div>
 
-                <div id="mediaSelectionTools" style="display: none; gap: 8px; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.1); align-items: center;">
+                <div id="mediaSelectionTools" style="display: none; gap: 8px; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.1); align-items: center; flex-wrap: wrap;">
                     <span style="color: var(--gold); font-size: 0.8rem; text-transform: uppercase; margin-right: 4px;">Auswahl:</span>
                     <button type="button" class="admin-btn-outline admin-btn-small" onclick="selectAllMedia()">Alle</button>
                     <button type="button" class="admin-btn-outline admin-btn-small" onclick="deselectAllMedia()">Keine</button>
                     <button type="button" class="admin-btn-outline admin-btn-small" onclick="invertMediaSelection()">Umkehren</button>
+                    <button type="button" class="admin-btn-delete admin-btn-small" id="mediaDeleteSelectedBtn" style="margin-left: auto; display: none;" onclick="deleteSelectedMedia()">Auswahl löschen</button>
                 </div>
 
                 <div class="media-gallery" id="mediaGalleryGrid"></div>

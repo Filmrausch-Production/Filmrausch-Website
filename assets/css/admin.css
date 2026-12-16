@@ -1071,26 +1071,6 @@ input[type="checkbox"].admin-toggle-slider:checked::before {
   border-color: var(--gold);
   color: var(--gold);
 }
-.media-size-control {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 5px 10px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-}
-.media-size-label {
-  font-size: 0.74rem;
-  color: rgba(232, 236, 239, 0.65);
-  text-transform: uppercase;
-  letter-spacing: 0.6px;
-}
-.media-size-control input[type="range"] {
-  width: 78px;
-  accent-color: var(--gold);
-  cursor: pointer;
-}
 .media-filter-header {
   display: flex;
   justify-content: space-between;

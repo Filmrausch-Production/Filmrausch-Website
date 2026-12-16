@@ -478,11 +478,15 @@ function toggleMediaFilterSidebar() {
 }
 
 function setMediaGridTileSize(pxVal) {
-  const px = Math.min(280, Math.max(110, parseInt(pxVal, 10) || 180));
+  const allowed = [120, 180, 230, 280];
+  const parsed = parseInt(pxVal, 10) || 180;
+  const px = allowed.reduce((prev, curr) =>
+    Math.abs(curr - parsed) < Math.abs(prev - parsed) ? curr : prev,
+  );
   const grid = document.getElementById("mediaGalleryGrid");
-  const slider = document.getElementById("mediaGridSizeSlider");
+  const selectEl = document.getElementById("mediaGridSizeSelect");
   if (grid) grid.style.setProperty("--media-tile-size", px + "px");
-  if (slider) slider.value = String(px);
+  if (selectEl) selectEl.value = String(px);
   try {
     localStorage.setItem("fr_media_tile_size", String(px));
   } catch (e) {}
@@ -661,6 +665,11 @@ function openMediaManager(config) {
     }
   }
 
+  const bodyEl = document.getElementById("mediaModalBody");
+  if (bodyEl) bodyEl.classList.add("is-filter-collapsed");
+  const filterBtn = document.getElementById("mediaFilterToggleBtn");
+  if (filterBtn) filterBtn.innerText = "Filter ›";
+
   updateMediaUI();
   document.getElementById("mediaManagerModal").classList.add("active");
   loadMedia();
@@ -674,9 +683,13 @@ function openStandaloneMediaLibrary() {
   mediaFilterState = { type: "all", project: "all", task: "", tag: "" };
 
   const bodyEl = document.getElementById("mediaModalBody");
+  const filterBtn = document.getElementById("mediaFilterToggleBtn");
   const toggleEditBtn = document.getElementById("mediaToggleEditBtn");
   const selectBtn = document.getElementById("mediaSelectBtn");
-  if (bodyEl) bodyEl.classList.add("is-editing");
+  if (bodyEl) {
+    bodyEl.classList.add("is-editing", "is-filter-collapsed");
+  }
+  if (filterBtn) filterBtn.innerText = "Filter ›";
   if (toggleEditBtn) toggleEditBtn.style.display = "none";
   if (selectBtn) selectBtn.style.display = "none";
 
@@ -1143,6 +1156,19 @@ function updateMediaUI() {
       isMediaEditMode || currentMediaConfig.mode === "multiple" ? "flex" : "none";
   }
 
+  const bulkDelBtn = document.getElementById("mediaDeleteSelectedBtn");
+  if (bulkDelBtn) {
+    if (isMediaEditMode && selectedMediaIds.length > 0) {
+      bulkDelBtn.style.display = "inline-flex";
+      bulkDelBtn.innerText =
+        selectedMediaIds.length > 1
+          ? `Auswahl löschen (${selectedMediaIds.length})`
+          : "Auswahl löschen";
+    } else {
+      bulkDelBtn.style.display = "none";
+    }
+  }
+
   document.querySelectorAll(".media-item").forEach((el) => el.classList.remove("selected"));
   selectedMediaIds.forEach((id) => {
     const el = document.getElementById(`media-item-${id}`);
@@ -1348,6 +1374,64 @@ async function deleteSingleMedia(id, event) {
   });
 }
 
+async function deleteSelectedMedia() {
+  if (!isMediaEditMode || selectedMediaIds.length === 0) return;
+  const idsToDelete = [...selectedMediaIds];
+
+  // Verwendungs-Check für alle markierten Medien sammeln
+  const usedItems = [];
+  try {
+    const checks = await Promise.all(
+      idsToDelete.map(async (id) => {
+        const res = await fetch(`api_media.php?action=get_usage&id=${encodeURIComponent(id)}`);
+        const json = await res.json();
+        return { id, usages: json.success && Array.isArray(json.usages) ? json.usages : [] };
+      }),
+    );
+    checks.forEach(({ id, usages }) => {
+      if (usages.length > 0) {
+        const m = allMediaData.find((x) => x.id === id);
+        const name = m ? m.filename : `#${id}`;
+        usedItems.push(`• ${name} (${usages.map((u) => `${u.type}: ${u.label}`).join(", ")})`);
+      }
+    });
+  } catch (e) {}
+
+  const count = idsToDelete.length;
+  const baseMsg =
+    count === 1
+      ? "Möchtest du die ausgewählte Datei wirklich dauerhaft vom Server löschen?"
+      : `Möchtest du wirklich ${count} ausgewählte Dateien dauerhaft vom Server löschen?`;
+  const usageNote =
+    usedItems.length > 0
+      ? `\n\nAchtung – folgende Dateien werden aktuell noch verwendet:\n${usedItems.slice(0, 6).join("\n")}${usedItems.length > 6 ? `\n… und ${usedItems.length - 6} weitere` : ""}`
+      : "";
+
+  window.FilmrauschGuard.confirmAction({
+    title: count === 1 ? "Medium löschen" : `${count} Medien löschen`,
+    message: baseMsg + usageNote,
+    confirmLabel: "Endgültig löschen",
+    onConfirm: async () => {
+      try {
+        await Promise.all(
+          idsToDelete.map((id) => {
+            const fd = new FormData();
+            fd.append("action", "delete_media");
+            fd.append("id", id);
+            return fetch("api_media.php", { method: "POST", body: fd });
+          }),
+        );
+        selectedMediaIds = [];
+        lastClickedMediaId = null;
+        initialMediaMetaState = "";
+        loadMedia();
+      } catch (e) {
+        alert("Fehler beim Löschen der ausgewählten Medien.");
+      }
+    },
+  });
+}
+
 function confirmMediaSelection() {
   if (selectedMediaIds.length > 0 && currentMediaConfig.onSelect) {
     if (currentMediaConfig.returnUrl) {
@@ -1376,9 +1460,9 @@ function toggleMediaViewMode() {
     selTools.style.display =
       isMediaEditMode || currentMediaConfig.mode === "multiple" ? "flex" : "none";
   }
-  const sizeCtrl = document.getElementById("mediaGridSizeControl");
-  if (sizeCtrl) {
-    sizeCtrl.style.display = currentViewMode === "list" ? "none" : "inline-flex";
+  const sizeSelect = document.getElementById("mediaGridSizeSelect");
+  if (sizeSelect) {
+    sizeSelect.style.display = currentViewMode === "list" ? "none" : "";
   }
   renderMedia();
 }
