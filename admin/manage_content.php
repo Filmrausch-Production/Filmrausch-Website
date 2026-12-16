@@ -50,7 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['content']) && is_arra
 }
 
 try {
-    $contents = $pdo->query("SELECT * FROM site_content ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
+    $contents = $pdo->query("SELECT * FROM site_content WHERE section_key != 'footer_config_json' ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
 } catch (PDOException $e) {
     die("<div class='admin-alert admin-alert-error'><strong>Datenbank-Fehler (Abruf):</strong><br> " . htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8') . "</div>");
 }

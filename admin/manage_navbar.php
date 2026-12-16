@@ -105,6 +105,66 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'reord
     exit;
 }
 
+// === AJAX: GLOBALE FUSSZEILE (FOOTER) SPEICHERN ===
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_footer') {
+    header('Content-Type: application/json; charset=utf-8');
+    $rawPayload = json_decode((string)($_POST['footer_json'] ?? '{}'), true);
+    if (!is_array($rawPayload)) {
+        echo json_encode(['success' => false, 'message' => 'Ungültige Footer-Daten.']);
+        exit;
+    }
+
+    $sanitizeLinks = static function ($list): array {
+        $out = [];
+        if (!is_array($list)) return $out;
+        foreach ($list as $row) {
+            if (!is_array($row)) continue;
+            $lbl = trim((string)($row['label'] ?? ''));
+            $url = trim((string)($row['url'] ?? ''));
+            if ($lbl === '') continue;
+            $out[] = [
+                'label'   => $lbl,
+                'url'     => $url !== '' ? $url : '#',
+                'new_tab' => !empty($row['new_tab']),
+            ];
+        }
+        return $out;
+    };
+
+    $cleanFooter = [
+        'brand_title' => trim((string)($rawPayload['brand_title'] ?? '')),
+        'info_line_1' => trim((string)($rawPayload['info_line_1'] ?? '')),
+        'info_line_2' => trim((string)($rawPayload['info_line_2'] ?? '')),
+        'email'       => trim((string)($rawPayload['email'] ?? '')),
+        'col2_title'  => trim((string)($rawPayload['col2_title'] ?? 'Rechtliches')),
+        'col2_links'  => $sanitizeLinks($rawPayload['col2_links'] ?? []),
+        'col3_title'  => trim((string)($rawPayload['col3_title'] ?? 'Social Media')),
+        'col3_links'  => $sanitizeLinks($rawPayload['col3_links'] ?? []),
+        'copyright'   => trim((string)($rawPayload['copyright'] ?? '')),
+    ];
+
+    try {
+        $pdo->exec("CREATE TABLE IF NOT EXISTS site_content (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            section_key VARCHAR(50) UNIQUE NOT NULL,
+            content_value TEXT NOT NULL,
+            description VARCHAR(255)
+        )");
+        $jsonStr = json_encode($cleanFooter, JSON_UNESCAPED_UNICODE);
+        $stmt = $pdo->prepare("
+            INSERT INTO site_content (section_key, content_value, description)
+            VALUES ('footer_config_json', ?, 'Globale Fußzeilen-Konfiguration (JSON)')
+            ON DUPLICATE KEY UPDATE content_value = VALUES(content_value)
+        ");
+        $stmt->execute([$jsonStr]);
+        echo json_encode(['success' => true]);
+    } catch (PDOException $e) {
+        error_log('[Filmrausch save_footer] ' . $e->getMessage());
+        echo json_encode(['success' => false, 'message' => 'Datenbankfehler beim Speichern der Fußzeile.']);
+    }
+    exit;
+}
+
 $items = $pdo->query("
     SELECT n.*, p.title AS page_title, p.slug AS page_slug
     FROM navbar_items n
@@ -113,6 +173,39 @@ $items = $pdo->query("
 ")->fetchAll(PDO::FETCH_ASSOC);
 
 $allPages = $pdo->query("SELECT id, title, slug FROM pages ORDER BY title ASC")->fetchAll(PDO::FETCH_ASSOC);
+
+$footerConfig = [
+    'brand_title' => 'Filmrausch Production',
+    'info_line_1' => 'Shiva & Kaya',
+    'info_line_2' => 'Rostock, Mecklenburg-Vorpommern',
+    'email'       => 'anfrage@filmrausch-production.com',
+    'col2_title'  => 'Rechtliches',
+    'col2_links'  => [
+        ['label' => 'Impressum',   'url' => '/impressum',   'new_tab' => false],
+        ['label' => 'Datenschutz', 'url' => '/datenschutz', 'new_tab' => false],
+        ['label' => 'AGB',         'url' => '/agb',         'new_tab' => false],
+    ],
+    'col3_title'  => 'Social Media',
+    'col3_links'  => [
+        ['label' => 'Instagram', 'url' => 'https://instagram.com/filmrausch_production', 'new_tab' => true],
+        ['label' => 'YouTube',   'url' => 'https://youtube.com/@filmrauschproduction',   'new_tab' => true],
+        ['label' => 'Vimeo',     'url' => 'https://vimeo.com/user255892985',             'new_tab' => true],
+    ],
+    'copyright'   => '© {{year}} Filmrausch Production. Alle Rechte vorbehalten.',
+];
+try {
+    $fcStmt = $pdo->prepare("SELECT content_value FROM site_content WHERE section_key = 'footer_config_json' LIMIT 1");
+    $fcStmt->execute();
+    $fcRaw = $fcStmt->fetchColumn();
+    if (is_string($fcRaw) && $fcRaw !== '') {
+        $fcDec = json_decode($fcRaw, true);
+        if (is_array($fcDec)) {
+            $footerConfig = array_merge($footerConfig, $fcDec);
+        }
+    }
+} catch (Throwable $e) {
+    // Default nutzen
+}
 
 $actionLabels = [
     'page'   => '📄 CMS-Seite',
@@ -127,13 +220,18 @@ include 'includes/admin_header.php';
 <div class="admin-container">
     <header class="admin-header admin-header-flex">
         <div>
-            <h1 class="admin-page-title">Navigation (Navbar)</h1>
-            <p class="td-muted" style="margin-top: 6px;">Lege Menüpunkte, Reihenfolge (per Drag &amp; Drop) und Klickverhalten (Seite, Scroll-Anker, PopUp-Modal oder Link) frei fest.</p>
+            <h1 class="admin-page-title">Navigation &amp; Fußzeile</h1>
+            <p class="td-muted" style="margin-top: 6px;">Verwalte zentral die obere Navigationsleiste (Navbar) und die globale Fußzeile (Footer) deiner gesamten Website.</p>
         </div>
-        <button type="button" class="admin-btn" onclick="openNavModal(null)">+ Neuer Menüpunkt</button>
+        <button type="button" class="admin-btn" id="btnAddNavItemTop" onclick="openNavModal(null)">+ Neuer Menüpunkt</button>
     </header>
 
-    <div class="card mt-30">
+    <div class="admin-modal-tabs" style="margin-top: 20px; margin-bottom: 0;">
+        <button type="button" class="admin-modal-tab active" id="tabBtnNavbar" onclick="switchNavFooterTab('navbar')">🧭 Navigationsleiste (Navbar)</button>
+        <button type="button" class="admin-modal-tab" id="tabBtnFooter" onclick="switchNavFooterTab('footer')">🦶 Globale Fußzeile (Footer)</button>
+    </div>
+
+    <div class="card mt-20" id="panelNavbar">
         <?php if (!empty($items)): ?>
             <div class="table-responsive">
                 <table class="admin-table">
@@ -194,6 +292,79 @@ include 'includes/admin_header.php';
         <?php else: ?>
             <p class="empty-state-text">Noch keine Menüpunkte vorhanden.</p>
         <?php endif; ?>
+    </div>
+
+    <!-- TAB 2: GLOBALE FUSSZEILE (FOOTER) -->
+    <div class="card mt-20" id="panelFooter" style="display: none;">
+        <div id="footerSaveAlert" class="alert-success" style="display: none; margin-bottom: 18px;">✓ Globale Fußzeile wurde erfolgreich gespeichert und ist sofort live!</div>
+
+        <form id="footerConfigForm" onsubmit="event.preventDefault(); saveFooterConfig();">
+            <h3 style="color: var(--gold); margin-top: 0; margin-bottom: 14px; font-size: 1rem;">Spalte 1 · Studio &amp; Kontakt</h3>
+            <div class="admin-form-row">
+                <div class="admin-form-col">
+                    <div class="admin-form-group">
+                        <label class="admin-label" for="ftBrandTitle">Markenname / Überschrift</label>
+                        <input type="text" id="ftBrandTitle" class="admin-input" value="<?php echo htmlspecialchars((string)$footerConfig['brand_title'], ENT_QUOTES, 'UTF-8'); ?>">
+                    </div>
+                </div>
+                <div class="admin-form-col">
+                    <div class="admin-form-group">
+                        <label class="admin-label" for="ftEmail">Kontakt E-Mail</label>
+                        <input type="email" id="ftEmail" class="admin-input" value="<?php echo htmlspecialchars((string)$footerConfig['email'], ENT_QUOTES, 'UTF-8'); ?>">
+                    </div>
+                </div>
+            </div>
+            <div class="admin-form-row">
+                <div class="admin-form-col">
+                    <div class="admin-form-group">
+                        <label class="admin-label" for="ftLine1">Zeile 1 (z. B. Team)</label>
+                        <input type="text" id="ftLine1" class="admin-input" value="<?php echo htmlspecialchars((string)$footerConfig['info_line_1'], ENT_QUOTES, 'UTF-8'); ?>">
+                    </div>
+                </div>
+                <div class="admin-form-col">
+                    <div class="admin-form-group">
+                        <label class="admin-label" for="ftLine2">Zeile 2 (z. B. Standort)</label>
+                        <input type="text" id="ftLine2" class="admin-input" value="<?php echo htmlspecialchars((string)$footerConfig['info_line_2'], ENT_QUOTES, 'UTF-8'); ?>">
+                    </div>
+                </div>
+            </div>
+
+            <hr style="border: none; border-top: 1px solid rgba(255,255,255,0.08); margin: 22px 0;">
+
+            <div class="admin-form-row">
+                <div class="admin-form-col">
+                    <h3 style="color: var(--gold); margin-top: 0; margin-bottom: 12px; font-size: 1rem;">Spalte 2 · Links (z. B. Rechtliches)</h3>
+                    <div class="admin-form-group">
+                        <label class="admin-label" for="ftCol2Title">Spalten-Überschrift</label>
+                        <input type="text" id="ftCol2Title" class="admin-input" value="<?php echo htmlspecialchars((string)$footerConfig['col2_title'], ENT_QUOTES, 'UTF-8'); ?>">
+                    </div>
+                    <div id="ftCol2LinksList" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px;"></div>
+                    <button type="button" class="admin-btn-outline admin-btn-small" onclick="addFooterLinkRow('ftCol2LinksList')">+ Link hinzufügen</button>
+                </div>
+
+                <div class="admin-form-col">
+                    <h3 style="color: var(--gold); margin-top: 0; margin-bottom: 12px; font-size: 1rem;">Spalte 3 · Links (z. B. Social Media)</h3>
+                    <div class="admin-form-group">
+                        <label class="admin-label" for="ftCol3Title">Spalten-Überschrift</label>
+                        <input type="text" id="ftCol3Title" class="admin-input" value="<?php echo htmlspecialchars((string)$footerConfig['col3_title'], ENT_QUOTES, 'UTF-8'); ?>">
+                    </div>
+                    <div id="ftCol3LinksList" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px;"></div>
+                    <button type="button" class="admin-btn-outline admin-btn-small" onclick="addFooterLinkRow('ftCol3LinksList')">+ Link hinzufügen</button>
+                </div>
+            </div>
+
+            <hr style="border: none; border-top: 1px solid rgba(255,255,255,0.08); margin: 22px 0;">
+
+            <div class="admin-form-group">
+                <label class="admin-label" for="ftCopyright">Copyright-Zeile (unten)</label>
+                <input type="text" id="ftCopyright" class="admin-input" value="<?php echo htmlspecialchars((string)$footerConfig['copyright'], ENT_QUOTES, 'UTF-8'); ?>">
+                <small class="form-help-text">Tipp: Nutze <code>{{year}}</code> als Platzhalter für das automatisch aktualisierte Jahr (<?php echo date('Y'); ?>).</small>
+            </div>
+
+            <div class="form-actions-right mt-20">
+                <button type="submit" class="admin-btn" id="ftSaveBtn">Fußzeile speichern</button>
+            </div>
+        </form>
     </div>
 </div>
 
@@ -403,6 +574,90 @@ if (sortBody && typeof Sortable !== 'undefined') {
         },
     });
 }
+
+// === TAB-UMSCHALTUNG & FOOTER-EDITOR ===
+const initialFooterCfg = <?php echo json_encode($footerConfig, JSON_UNESCAPED_UNICODE); ?>;
+
+function switchNavFooterTab(tab) {
+    const isFooter = tab === 'footer';
+    document.getElementById('panelNavbar').style.display = isFooter ? 'none' : 'block';
+    document.getElementById('panelFooter').style.display = isFooter ? 'block' : 'none';
+    document.getElementById('btnAddNavItemTop').style.display = isFooter ? 'none' : '';
+    document.getElementById('tabBtnNavbar').classList.toggle('active', !isFooter);
+    document.getElementById('tabBtnFooter').classList.toggle('active', isFooter);
+}
+
+function addFooterLinkRow(containerId, link = { label: '', url: '', new_tab: false }) {
+    const box = document.getElementById(containerId);
+    if (!box) return;
+    const row = document.createElement('div');
+    row.className = 'footer-link-row';
+    row.style.cssText = 'display: grid; grid-template-columns: 1fr 1.2fr auto auto; gap: 6px; align-items: center;';
+    row.innerHTML = `
+        <input type="text" class="admin-input fl-label" placeholder="Text" style="margin:0;">
+        <input type="text" class="admin-input fl-url" placeholder="/slug oder https://..." style="margin:0;">
+        <label style="display:inline-flex; align-items:center; gap:4px; font-size:0.75rem; color:rgba(255,255,255,0.7); white-space:nowrap;" title="In neuem Tab öffnen">
+            <input type="checkbox" class="admin-toggle-checkbox fl-newtab"> ↗
+        </label>
+        <button type="button" class="admin-btn-delete admin-btn-small" onclick="this.parentElement.remove()" title="Link entfernen">✕</button>
+    `;
+    row.querySelector('.fl-label').value = link.label || '';
+    row.querySelector('.fl-url').value = link.url || '';
+    row.querySelector('.fl-newtab').checked = Boolean(link.new_tab);
+    box.appendChild(row);
+}
+
+function collectFooterLinks(containerId) {
+    const box = document.getElementById(containerId);
+    if (!box) return [];
+    return Array.from(box.querySelectorAll('.footer-link-row')).map((row) => ({
+        label: row.querySelector('.fl-label').value.trim(),
+        url: row.querySelector('.fl-url').value.trim(),
+        new_tab: row.querySelector('.fl-newtab').checked,
+    })).filter((item) => item.label !== '');
+}
+
+async function saveFooterConfig() {
+    const btn = document.getElementById('ftSaveBtn');
+    const alertBox = document.getElementById('footerSaveAlert');
+    btn.disabled = true;
+    btn.innerText = 'Speichert…';
+
+    const payload = {
+        brand_title: document.getElementById('ftBrandTitle').value.trim(),
+        info_line_1: document.getElementById('ftLine1').value.trim(),
+        info_line_2: document.getElementById('ftLine2').value.trim(),
+        email: document.getElementById('ftEmail').value.trim(),
+        col2_title: document.getElementById('ftCol2Title').value.trim(),
+        col2_links: collectFooterLinks('ftCol2LinksList'),
+        col3_title: document.getElementById('ftCol3Title').value.trim(),
+        col3_links: collectFooterLinks('ftCol3LinksList'),
+        copyright: document.getElementById('ftCopyright').value.trim(),
+    };
+
+    const fd = new FormData();
+    fd.append('action', 'save_footer');
+    fd.append('footer_json', JSON.stringify(payload));
+
+    try {
+        const res = await fetch('manage_navbar.php', { method: 'POST', body: fd });
+        const json = await res.json();
+        if (json.success) {
+            alertBox.style.display = 'block';
+            setTimeout(() => { alertBox.style.display = 'none'; }, 3500);
+        } else {
+            alert(json.message || 'Fehler beim Speichern der Fußzeile.');
+        }
+    } catch (e) {
+        alert('Verbindungsfehler beim Speichern.');
+    } finally {
+        btn.disabled = false;
+        btn.innerText = 'Fußzeile speichern';
+    }
+}
+
+(initialFooterCfg.col2_links || []).forEach((l) => addFooterLinkRow('ftCol2LinksList', l));
+(initialFooterCfg.col3_links || []).forEach((l) => addFooterLinkRow('ftCol3LinksList', l));
 </script>
 
 <?php include 'includes/admin_footer.php'; ?>
