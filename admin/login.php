@@ -235,7 +235,9 @@ $csrfToken = getAdminCsrfToken();
                 <label class="admin-label" for="loginPassword">Passwort</label>
                 <div class="password-input-wrap">
                     <input type="password" id="loginPassword" name="password" class="admin-input" autocomplete="current-password" required>
-                    <button type="button" class="pw-toggle-btn" onclick="const i=document.getElementById('loginPassword'); i.type=i.type==='password'?'text':'password'; this.innerText=i.type==='password'?'👁️':'🙈';" title="Passwort anzeigen/verbergen">👁️</button>
+                    <button type="button" class="pw-toggle-btn" onclick="const i=document.getElementById('loginPassword'); const show=i.type==='password'; i.type=show?'text':'password'; this.setAttribute('aria-pressed', String(show)); this.style.color=show?'var(--gold)':'';" title="Passwort anzeigen/verbergen" aria-label="Passwort anzeigen/verbergen" aria-pressed="false">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                    </button>
                 </div>
             </div>
 

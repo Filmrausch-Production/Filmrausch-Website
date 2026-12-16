@@ -92,7 +92,7 @@ function interpolateBlockContent(
                     if ($key === 'url' || $key === 'video_url') {
                         return '#';
                     }
-                    $badge = '[🔗 {{' . $matches[1] . '}}]';
+                    $badge = '[{{' . $matches[1] . '}}]';
                     return $isHtmlField ? htmlspecialchars($badge, ENT_QUOTES, 'UTF-8') : $badge;
                 }
 
@@ -820,7 +820,7 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
                     $html .= '<img src="' . $src . '" alt="' . $alt . '"' . $classString . ' loading="lazy">';
                 }
             } elseif ($isPreview && isset($rawContent['media_id']) && is_string($rawContent['media_id']) && strpos($rawContent['media_id'], '{{') !== false) {
-                $html .= '<div style="padding: 22px; text-align: center; border: 1px dashed rgba(223,202,155,0.45); border-radius: 6px; background: rgba(223,202,155,0.04); color: var(--gold); font-size: 0.9rem;">🖼️ Dynamisches Bild: <code>' . htmlspecialchars($rawContent['media_id'], ENT_QUOTES, 'UTF-8') . '</code></div>';
+                $html .= '<div style="padding: 22px; text-align: center; border: 1px dashed rgba(223,202,155,0.45); border-radius: 6px; background: rgba(223,202,155,0.04); color: var(--gold); font-size: 0.9rem;">Dynamisches Bild: <code>' . htmlspecialchars($rawContent['media_id'], ENT_QUOTES, 'UTF-8') . '</code></div>';
             }
             break;
 
@@ -888,7 +888,7 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
                     $modeBadge = $videoMode === 'background'
                         ? 'HINTERGRUND-LOOP'
                         : ($openInCinema === '1' ? 'CINEMA-POPUP' : 'KINO-PLAYER');
-                    $html .= '<div class="fr-vp-preview-badge">🎬 ' . $providerLabel . ' · ' . $modeBadge . '</div>';
+                    $html .= '<div class="fr-vp-preview-badge">' . $providerLabel . ' · ' . $modeBadge . '</div>';
                 }
                 $html .= '</div>';
 
@@ -930,7 +930,7 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
 
                 $html .= '</div>';
             } elseif ($isPreview) {
-                $html .= '<div style="padding: 28px; text-align: center; border: 1px dashed rgba(223,202,155,0.45); border-radius: 6px; background: rgba(223,202,155,0.04); color: var(--gold); font-size: 0.9rem;">🎬 Filmrausch Video-Player (YouTube-, Vimeo- oder MP4-URL eingeben oder per Magic Link <code>{{video_url}}</code> verbinden)</div>';
+                $html .= '<div style="padding: 28px; text-align: center; border: 1px dashed rgba(223,202,155,0.45); border-radius: 6px; background: rgba(223,202,155,0.04); color: var(--gold); font-size: 0.9rem;">Filmrausch Video-Player (YouTube-, Vimeo- oder MP4-URL eingeben oder per Magic Link <code>{{video_url}}</code> verbinden)</div>';
             }
             break;
 
@@ -974,7 +974,7 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
                 }
                 $html .= '</div>';
             } elseif ($isPreview) {
-                $html .= '<div style="padding: 24px; text-align: center; border: 1px dashed rgba(223,202,155,0.45); border-radius: 6px; background: rgba(223,202,155,0.04); color: var(--gold); font-size: 0.9rem;">🎞️ Szenenbilder-Galerie (Bilder wählen oder per Magic Link <code>{{gallery_json}}</code> verbinden)</div>';
+                $html .= '<div style="padding: 24px; text-align: center; border: 1px dashed rgba(223,202,155,0.45); border-radius: 6px; background: rgba(223,202,155,0.04); color: var(--gold); font-size: 0.9rem;">Szenenbilder-Galerie (Bilder wählen oder per Magic Link <code>{{gallery_json}}</code> verbinden)</div>';
             }
             break;
 
@@ -1133,7 +1133,7 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
                 include __DIR__ . '/components/project_card.php';
                 $html .= ob_get_clean();
             } elseif ($isPreview) {
-                $html .= '<div style="padding: 22px; text-align: center; border: 1px dashed rgba(223,202,155,0.45); border-radius: 6px; background: rgba(223,202,155,0.04); color: var(--gold); font-size: 0.9rem;">🎬 Projekt-Karte (Projekt-ID angeben oder in Query Loop ziehen)</div>';
+                $html .= '<div style="padding: 22px; text-align: center; border: 1px dashed rgba(223,202,155,0.45); border-radius: 6px; background: rgba(223,202,155,0.04); color: var(--gold); font-size: 0.9rem;">Projekt-Karte (Projekt-ID angeben oder in Query Loop ziehen)</div>';
             }
             break;
 
@@ -1170,7 +1170,7 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
             if ($renderedCredits !== '') {
                 $html .= $renderedCredits;
             } elseif ($isPreview) {
-                $html .= '<div style="padding: 16px; text-align: center; border: 1px dashed rgba(223,202,155,0.45); border-radius: 6px; background: rgba(223,202,155,0.04); color: var(--gold); font-size: 0.85rem;">🎬 Projekt-Credits (im Query Loop automatisch oder Projekt-ID wählen)</div>';
+                $html .= '<div style="padding: 16px; text-align: center; border: 1px dashed rgba(223,202,155,0.45); border-radius: 6px; background: rgba(223,202,155,0.04); color: var(--gold); font-size: 0.85rem;">Projekt-Credits (im Query Loop automatisch oder Projekt-ID wählen)</div>';
             }
             break;
 

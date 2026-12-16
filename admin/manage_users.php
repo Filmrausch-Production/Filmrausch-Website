@@ -284,7 +284,7 @@ include __DIR__ . '/includes/admin_header.php';
         <!-- Formular 2: Getrennte Sicherheitsbestätigung mit eigenem Admin-Passwort (ohne zweites username-Feld im Modal) -->
         <form id="userAuthConfirmForm" onsubmit="event.preventDefault(); saveUserAccount();" autocomplete="on">
             <div class="admin-toggle-group" style="margin-top: 16px;">
-                <label class="admin-label" for="ufCurrentPassword" style="color: var(--gold);">🔒 Sicherheitsbestätigung: Dein aktuelles Passwort *</label>
+                <label class="admin-label" for="ufCurrentPassword" style="color: var(--gold);">Sicherheitsbestätigung: Dein aktuelles Passwort *</label>
                 <input type="password" name="current_password" id="ufCurrentPassword" class="admin-input" autocomplete="current-password" placeholder="Dein eigenes aktuelles Admin-Passwort" required>
             </div>
 
@@ -312,7 +312,7 @@ include __DIR__ . '/includes/admin_header.php';
             <input type="hidden" name="id" id="duUserId" value="">
 
             <div class="admin-form-group">
-                <label class="admin-label" for="duCurrentPassword" style="color: var(--gold);">🔒 Dein aktuelles Passwort zur Bestätigung *</label>
+                <label class="admin-label" for="duCurrentPassword" style="color: var(--gold);">Dein aktuelles Passwort zur Bestätigung *</label>
                 <input type="password" name="current_password" id="duCurrentPassword" class="admin-input" autocomplete="current-password" required>
             </div>
 

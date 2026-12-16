@@ -59,7 +59,7 @@ include 'includes/admin_header.php';
     <div class="dashboard-actions-grid">
         <div class="quick-card">
             <div>
-                <h3>📄 Seiten &amp; Page Builder</h3>
+                <h3>Seiten &amp; Page Builder</h3>
                 <p>Gestalte Unterseiten und Vollbild-Showcases frei per Drag &amp; Drop inklusive Query Loops, Karussells und PopUps.</p>
             </div>
             <div>
@@ -69,7 +69,7 @@ include 'includes/admin_header.php';
 
         <div class="quick-card">
             <div>
-                <h3>🎬 Projekte (Portfolio)</h3>
+                <h3>Projekte (Portfolio)</h3>
                 <p>Pflege deine Filme mit Hochformat-Postern, 16:9-Covern, Szenen-Galerien, Credits, Laufzeiten und Kategorien.</p>
             </div>
             <div>
@@ -79,7 +79,7 @@ include 'includes/admin_header.php';
 
         <div class="quick-card">
             <div>
-                <h3>🖼️ Medienbibliothek</h3>
+                <h3>Medienbibliothek</h3>
                 <p>Lade Bilder hoch, vergib SEO-Alt-Texte und organisiere Stills, Poster und Hintergründe zentral.</p>
             </div>
             <div>

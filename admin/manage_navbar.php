@@ -251,10 +251,10 @@ try {
 }
 
 $actionLabels = [
-    'page'   => '📄 CMS-Seite',
-    'url'    => '🔗 Externe / eigene URL',
+    'page'   => 'CMS-Seite',
+    'url'    => 'Externe / eigene URL',
     'scroll' => '↓ Zu Section scrollen',
-    'popup'  => '🪟 PopUp / Modal öffnen',
+    'popup'  => 'PopUp / Modal öffnen',
 ];
 
 include 'includes/admin_header.php';
@@ -270,8 +270,8 @@ include 'includes/admin_header.php';
     </header>
 
     <div class="admin-modal-tabs" style="margin-top: 20px; margin-bottom: 0;">
-        <button type="button" class="admin-modal-tab active" id="tabBtnNavbar" onclick="switchNavFooterTab('navbar')">🧭 Navigationsleiste (Navbar)</button>
-        <button type="button" class="admin-modal-tab" id="tabBtnFooter" onclick="switchNavFooterTab('footer')">🦶 Globale Fußzeile (Footer)</button>
+        <button type="button" class="admin-modal-tab active" id="tabBtnNavbar" onclick="switchNavFooterTab('navbar')">Navigationsleiste (Navbar)</button>
+        <button type="button" class="admin-modal-tab" id="tabBtnFooter" onclick="switchNavFooterTab('footer')">Globale Fußzeile (Footer)</button>
     </div>
 
     <div class="card mt-20" id="panelNavbar">
@@ -452,10 +452,10 @@ include 'includes/admin_header.php';
             <div class="admin-form-group">
                 <label class="admin-label" for="navActionType">Klickverhalten</label>
                 <select name="action_type" id="navActionType" class="admin-input" onchange="updateNavTargetFields()">
-                    <option value="page">📄 CMS-Seite öffnen</option>
+                    <option value="page">CMS-Seite öffnen</option>
                     <option value="scroll">↓ Zu Section / Anker scrollen (z. B. #frame-5 / #kontakt)</option>
-                    <option value="popup">🪟 PopUp / Modal öffnen (Popup-ID)</option>
-                    <option value="url">🔗 Externe oder eigene URL öffnen</option>
+                    <option value="popup">PopUp / Modal öffnen (Popup-ID)</option>
+                    <option value="url">Externe oder eigene URL öffnen</option>
                 </select>
             </div>
 

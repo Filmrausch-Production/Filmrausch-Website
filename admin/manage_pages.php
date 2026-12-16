@@ -294,7 +294,7 @@ include 'includes/admin_header.php';
                                           style="cursor: pointer; transition: 0.2s;"
                                           onclick="event.stopPropagation(); togglePageQuickAction(<?php echo (int)$p['id']; ?>, 'use_frames', this)"
                                           title="Cinematic Frame-Scrolling umschalten">
-                                        <?php echo $pUseFrames ? '🎞️ Frame-Scroll' : 'Standard'; ?>
+                                        <?php echo $pUseFrames ? 'Frame-Scroll' : 'Standard'; ?>
                                     </span>
                                 </td>
                                 <td class="status">
@@ -319,8 +319,8 @@ include 'includes/admin_header.php';
                                            style="<?php echo $p['is_visible'] ? '' : 'display: none;'; ?>"
                                            onclick="event.stopPropagation();"
                                            title="Veröffentlichte Live-Seite im neuen Tab öffnen">↗ Live</a>
-                                        <a href="edit_page.php?id=<?php echo (int)$p['id']; ?>&amp;preview=1" class="admin-btn-outline admin-btn-small" onclick="event.stopPropagation();" title="Seite in der Live-Vorschau testen">👁️ Vorschau</a>
-                                        <button type="button" class="admin-btn-outline admin-btn-small" onclick="event.stopPropagation(); openUnifiedPageModal(<?php echo (int)$p['id']; ?>)">⚙️ Einstellungen</button>
+                                        <a href="edit_page.php?id=<?php echo (int)$p['id']; ?>&amp;preview=1" class="admin-btn-outline admin-btn-small" onclick="event.stopPropagation();" title="Seite in der Live-Vorschau testen">Vorschau</a>
+                                        <button type="button" class="admin-btn-outline admin-btn-small" onclick="event.stopPropagation(); openUnifiedPageModal(<?php echo (int)$p['id']; ?>)">Einstellungen</button>
                                         <button type="button" class="admin-btn-delete admin-btn-small" onclick="event.stopPropagation(); deletePage(<?php echo (int)$p['id']; ?>)">Löschen</button>
                                     </div>
                                 </td>

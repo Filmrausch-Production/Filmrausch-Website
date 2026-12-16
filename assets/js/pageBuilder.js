@@ -202,7 +202,7 @@ function getBlockOverlayTitle(data, blockId = null) {
       typeof data._hitCount === "number"
         ? ` · ${data._hitCount} ${data._hitCount === 1 ? "Eintrag" : "Einträge"}`
         : "";
-    baseTitle = `🔁 ${escapeHtml(data.compName)}: ${escapeHtml(tblLabel)}${hitBadge}`;
+    baseTitle = `${escapeHtml(data.compName)}: ${escapeHtml(tblLabel)}${hitBadge}`;
   } else if (data.type === "carousel") {
     const pos = data.content?.info_position || "none";
     const posLabels = {
@@ -211,10 +211,10 @@ function getBlockOverlayTitle(data, blockId = null) {
       left: "Split Links",
       bottom: "Info Darunter",
     };
-    baseTitle = `🎠 ${escapeHtml(data.compName)} (${posLabels[pos] || "Standard"})`;
+    baseTitle = `${escapeHtml(data.compName)} (${posLabels[pos] || "Standard"})`;
   } else if (data.type === "popup") {
     const pid = String(data.content?.popup_id || "").trim() || "unbenannt";
-    baseTitle = `🪟 ${escapeHtml(data.compName)}: #${escapeHtml(pid)}`;
+    baseTitle = `${escapeHtml(data.compName)}: #${escapeHtml(pid)}`;
   } else {
     baseTitle = escapeHtml(data.compName);
   }
@@ -242,8 +242,8 @@ function buildOverlayInnerHtml(blockId, data) {
     const isUnlocked = unlockedPresetBlockIds.has(blockId);
     presetBtnsHtml = isUnlocked
       ? `<button type="button" class="admin-btn admin-btn-small" id="syncPresetBtn_${blockId}" onclick="updateLinkedPresetInDb('${blockId}')" title="Änderungen im globalen Preset speichern">★ Preset aktualisieren</button>`
-        + `<button type="button" class="admin-btn-outline admin-btn-small" onclick="detachPreset('${blockId}')" title="Verknüpfung zum Preset lösen">🔓 Entkoppeln</button>`
-      : `<button type="button" class="admin-btn-outline admin-btn-small" onclick="detachPreset('${blockId}')" title="Verknüpfung zum Preset lösen">🔓 Entkoppeln</button>`;
+        + `<button type="button" class="admin-btn-outline admin-btn-small" onclick="detachPreset('${blockId}')" title="Verknüpfung zum Preset lösen">Entkoppeln</button>`
+      : `<button type="button" class="admin-btn-outline admin-btn-small" onclick="detachPreset('${blockId}')" title="Verknüpfung zum Preset lösen">Entkoppeln</button>`;
   } else {
     presetBtnsHtml = `<button type="button" class="admin-btn-outline admin-btn-small" onclick="openSavePresetModal('${blockId}')" title="Als Preset speichern">★</button>`;
   }
@@ -252,7 +252,7 @@ function buildOverlayInnerHtml(blockId, data) {
     <span>${getBlockOverlayTitle(data, blockId)}</span>
     ${collapseBtnHtml}
     ${presetBtnsHtml}
-    <button type="button" class="admin-btn-outline admin-btn-small" onclick="openBlockEditor('${blockId}')">✎ Bearbeiten</button>
+    <button type="button" class="admin-btn-outline admin-btn-small" onclick="openBlockEditor('${blockId}')">Bearbeiten</button>
     <button type="button" class="admin-btn-delete admin-btn-small" onclick="removeBlock('${blockId}')">✕</button>
   `;
 }
@@ -297,7 +297,7 @@ function ensurePresetEditable(blockId, onAllowed) {
     window.FilmrauschGuard.confirmPresetEdit({
       title: `★ Verknüpftes Preset: „${linked.presetName}“`,
       message: `Dieses Element gehört zum verknüpften Preset „${linked.presetName}“. Wenn du es bearbeitest, wird das Preset beim Speichern für alle verknüpften Seiten aktualisiert – oder du entkoppelst es für lokale Änderungen.`,
-      detachLabel: "🔓 Preset entkoppeln",
+      detachLabel: "Preset entkoppeln",
       editLabel: "★ Preset bearbeiten",
       onDetach: () => {
         detachPreset(linked.presetBlockId);
@@ -353,14 +353,14 @@ function renderContainerDropzonesHtml(blockId, data) {
       <div class="editor-carousel-shell pos-${escapeHtml(infoPos)} ${escapeHtml(classesStr)}" id="carousel_shell_${blockId}">
         <div class="editor-carousel-main-col">
           <h2 class="editor-carousel-heading" id="carousel_heading_${blockId}" style="${titleVal ? "" : "display:none;"}">${escapeHtml(titleVal)}</h2>
-          <div class="editor-slot-caption">🎠 Karussell-Slides</div>
+          <div class="editor-slot-caption">Karussell-Slides</div>
           <div class="editor-dropzone editor-carousel-slides-dz" id="dropzone_${blockId}"></div>
           <div class="editor-carousel-dots" id="carousel_dots_${blockId}" style="${showDots ? "" : "display:none;"}">
             <span class="dot active"></span><span class="dot"></span><span class="dot"></span>
           </div>
         </div>
         <div class="editor-carousel-info-col" id="carousel_info_col_${blockId}">
-          <div class="editor-slot-caption">📋 Begleit-Datenfeld (aktiv zum Slide)</div>
+          <div class="editor-slot-caption">Begleit-Datenfeld (aktiv zum Slide)</div>
           <div class="editor-dropzone editor-carousel-info-dz" id="dropzone_info_${blockId}"></div>
         </div>
       </div>
@@ -737,7 +737,7 @@ function createNewBlock(
             <span>${getBlockOverlayTitle(pageBlocksData[blockId])}</span>
             ${collapseBtnHtml}
             <button type="button" class="admin-btn-outline admin-btn-small" onclick="openSavePresetModal('${blockId}')" title="Als Preset speichern">★</button>
-            <button class="admin-btn-outline admin-btn-small" onclick="openBlockEditor('${blockId}')">✎ Bearbeiten</button>
+            <button class="admin-btn-outline admin-btn-small" onclick="openBlockEditor('${blockId}')">Bearbeiten</button>
             <button class="admin-btn-delete admin-btn-small" onclick="removeBlock('${blockId}')">✕</button>
         </div>
         <div class="editor-block-preview" id="preview_${blockId}">
@@ -1073,7 +1073,7 @@ async function updateQueryLoopClones(loopBlockId) {
       const notice = document.createElement("div");
       notice.className = "query-loop-empty-notice";
       notice.innerHTML =
-        "⚠️ Aktuelle Filter-Einstellung liefert <strong>0 Einträge</strong> in der Datenbank (Vorlage oben bleibt bearbeitbar).";
+        "Aktuelle Filter-Einstellung liefert <strong>0 Einträge</strong> in der Datenbank (Vorlage oben bleibt bearbeitbar).";
       targetDropzone.appendChild(notice);
       return;
     }
@@ -1466,14 +1466,14 @@ function renderActionRouterHtml(blockId, fieldKey, magicContext) {
       const globalEntries = Object.entries(magicContext.globalOptions || {});
       urlControlHtml += `<select class="admin-input" onchange="onActionRouterFieldChange('${blockId}', '${fieldKey}', 'url', this.value)">`;
       if (magicContext.inLoop && loopEntries.length > 0) {
-        urlControlHtml += `<optgroup label="🔁 ${escapeHtml(magicContext.tableLabel)}">`;
+        urlControlHtml += `<optgroup label="${escapeHtml(magicContext.tableLabel)}">`;
         for (const [mlVal, mlLbl] of loopEntries) {
           urlControlHtml += `<option value="${escapeHtml(mlVal)}" ${cfg.url === mlVal ? "selected" : ""}>${escapeHtml(mlLbl)}</option>`;
         }
         urlControlHtml += `</optgroup>`;
       }
       if (globalEntries.length > 0) {
-        urlControlHtml += `<optgroup label="📄 Aktuelle Seite">`;
+        urlControlHtml += `<optgroup label="Aktuelle Seite">`;
         for (const [mlVal, mlLbl] of globalEntries) {
           urlControlHtml += `<option value="${escapeHtml(mlVal)}" ${cfg.url === mlVal ? "selected" : ""}>${escapeHtml(mlLbl)}</option>`;
         }
@@ -1488,7 +1488,7 @@ function renderActionRouterHtml(blockId, fieldKey, magicContext) {
       <div class="qb-field-group">
         <div style="display: flex; justify-content: space-between; align-items: center;">
           <span class="qb-sublabel">Ziel-URL</span>
-          <button type="button" class="magic-link-btn ${activeCls}" style="color: ${btnColor};" onclick="toggleActionUrlMagicLink('${blockId}', '${fieldKey}')" title="Dynamische URL aus Datenbank binden">🔗</button>
+          <button type="button" class="magic-link-btn ${activeCls}" style="color: ${btnColor};" onclick="toggleActionUrlMagicLink('${blockId}', '${fieldKey}')" title="Dynamische URL aus Datenbank binden" aria-label="Dynamische URL binden"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg></button>
         </div>
         ${urlControlHtml}
       </div>
@@ -1502,7 +1502,7 @@ function renderActionRouterHtml(blockId, fieldKey, magicContext) {
     if (popups.length === 0) {
       subFieldsHtml = `
         <small class="magic-link-hint" style="border-left-color: var(--gold); color: rgba(223,202,155,0.9);">
-          ⚠️ Auf dieser Seite liegt noch kein PopUp. Ziehe zuerst den Container <strong>PopUp / Modal</strong> auf die Leinwand.
+          Auf dieser Seite liegt noch kein PopUp. Ziehe zuerst den Container <strong>PopUp / Modal</strong> auf die Leinwand.
         </small>
       `;
     } else {
@@ -1546,9 +1546,9 @@ function renderActionRouterHtml(blockId, fieldKey, magicContext) {
       <div class="qb-field-group">
         <span class="qb-sublabel">Aktion bei Klick</span>
         <select class="admin-input" onchange="onActionRouterModeChange('${blockId}', '${fieldKey}', this.value)">
-          <option value="internal" ${cfg.mode === "internal" ? "selected" : ""}>📄 Interne Seite öffnen</option>
-          <option value="external" ${cfg.mode === "external" ? "selected" : ""}>🌐 Externe / Freie URL</option>
-          <option value="popup_open" ${cfg.mode === "popup_open" ? "selected" : ""}>🪟 PopUp öffnen</option>
+          <option value="internal" ${cfg.mode === "internal" ? "selected" : ""}>Interne Seite öffnen</option>
+          <option value="external" ${cfg.mode === "external" ? "selected" : ""}>Externe / Freie URL</option>
+          <option value="popup_open" ${cfg.mode === "popup_open" ? "selected" : ""}>PopUp öffnen</option>
           <option value="popup_close" ${cfg.mode === "popup_close" ? "selected" : ""}>✕ PopUp schließen</option>
           <option value="none" ${cfg.mode === "none" ? "selected" : ""}>⊘ Keine Aktion</option>
         </select>
@@ -1710,11 +1710,11 @@ function renderMagicLinkSelectHtml(blockId, key, currentVal, magicContext) {
   let html = `<select id="input_content_${key}" class="admin-input" onchange="autoSaveBlockData('${blockId}')">`;
 
   if (currentVal && !hasMatchInLoop && !hasMatchInGlobal) {
-    html += `<option value="${escapeHtml(currentVal)}" selected>⚠️ Nicht im Kontext (${escapeHtml(currentVal)})</option>`;
+    html += `<option value="${escapeHtml(currentVal)}" selected>Nicht im Kontext (${escapeHtml(currentVal)})</option>`;
   }
 
   if (magicContext.inLoop && loopEntries.length > 0) {
-    html += `<optgroup label="🔁 ${escapeHtml(magicContext.tableLabel)} (Query Loop)">`;
+    html += `<optgroup label="${escapeHtml(magicContext.tableLabel)} (Query Loop)">`;
     for (const [mlVal, mlLabel] of loopEntries) {
       const isSelected = currentVal === mlVal ? "selected" : "";
       html += `<option value="${escapeHtml(mlVal)}" ${isSelected}>${escapeHtml(mlLabel)}</option>`;
@@ -1723,7 +1723,7 @@ function renderMagicLinkSelectHtml(blockId, key, currentVal, magicContext) {
   }
 
   if (globalEntries.length > 0) {
-    html += `<optgroup label="📄 Aktuelle Seite (Global)">`;
+    html += `<optgroup label="Aktuelle Seite (Global)">`;
     for (const [mlVal, mlLabel] of globalEntries) {
       const isSelected = currentVal === mlVal ? "selected" : "";
       html += `<option value="${escapeHtml(mlVal)}" ${isSelected}>${escapeHtml(mlLabel)}</option>`;
@@ -1734,9 +1734,9 @@ function renderMagicLinkSelectHtml(blockId, key, currentVal, magicContext) {
   html += `</select>`;
 
   if (magicContext.inLoop && loopEntries.length > 0) {
-    html += `<small class="magic-link-hint is-connected">🔁 Dynamisch verknüpft mit <strong>${escapeHtml(magicContext.tableLabel)}</strong>.</small>`;
+    html += `<small class="magic-link-hint is-connected">Dynamisch verknüpft mit <strong>${escapeHtml(magicContext.tableLabel)}</strong>.</small>`;
   } else {
-    html += `<small class="magic-link-hint">💡 Außerhalb eines Query Loops sind globale Seiten-Platzhalter verfügbar. Ziehe den Block in einen <strong>Query Loop</strong>, um Datenbank-Spalten zu binden.</small>`;
+    html += `<small class="magic-link-hint">Außerhalb eines Query Loops sind globale Seiten-Platzhalter verfügbar. Ziehe den Block in einen <strong>Query Loop</strong>, um Datenbank-Spalten zu binden.</small>`;
   }
 
   return html;
@@ -1811,7 +1811,7 @@ function openBlockEditor(blockId, bypassPresetCheck = false) {
         formFields += `
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
             <label class="admin-label" style="margin: 0;">${escapeHtml(label)}</label>
-            <button type="button" class="magic-link-btn ${activeClass}" style="color: ${btnColor};" onclick="toggleMagicLink('${blockId}', '${key}')" title="${escapeHtml(btnTitle)}">🔗</button>
+            <button type="button" class="magic-link-btn ${activeClass}" style="color: ${btnColor};" onclick="toggleMagicLink('${blockId}', '${key}')" title="${escapeHtml(btnTitle)}" aria-label="${escapeHtml(btnTitle)}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg></button>
           </div>
         `;
       } else if (type !== "checkbox") {
@@ -1854,7 +1854,7 @@ function openBlockEditor(blockId, bypassPresetCheck = false) {
               magicContext.inLoop &&
               !val
             ) {
-              formFields += `<small class="magic-link-hint is-connected">🔁 Lädt automatisch die Daten des jeweiligen Projekts aus dem übergeordneten Query Loop.</small>`;
+              formFields += `<small class="magic-link-hint is-connected">Lädt automatisch die Daten des jeweiligen Projekts aus dem übergeordneten Query Loop.</small>`;
             }
             break;
           }
@@ -2065,7 +2065,7 @@ async function syncSectionBackgroundPreview(blockId) {
       const badge = document.createElement("div");
       badge.className = "editor-section-bg-badge";
       const soundHint = content.bg_video_sound ? " · Sound-Button" : "";
-      badge.innerText = `🎬 Hintergrund-Video: ${String(info.video_provider).toUpperCase()}${soundHint}`;
+      badge.innerText = `Hintergrund-Video: ${String(info.video_provider).toUpperCase()}${soundHint}`;
       dropzone.appendChild(badge);
     }
     if (["overlay-soft", "overlay-medium", "overlay-dark"].includes(bgOverlay)) {

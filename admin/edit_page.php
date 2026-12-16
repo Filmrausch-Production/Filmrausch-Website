@@ -122,29 +122,29 @@ include 'includes/admin_header.php';
         <div class="topbar-center">
             <label class="live-preview-toggle-pill" title="Zwischen Editor und echter, schreibgeschützter Website-Vorschau umschalten">
                 <input type="checkbox" id="livePreviewToggle" class="admin-toggle-slider" onchange="toggleLivePreviewMode(this.checked)">
-                <span class="live-preview-toggle-text">👁️ Live-Vorschau</span>
+                <span class="live-preview-toggle-text">Live-Vorschau</span>
             </label>
 
             <div class="live-preview-toolbar" id="livePreviewToolbar" style="display: none;">
                 <select id="livePreviewPageSelect" class="admin-input live-preview-select" onchange="switchLivePreviewTarget(this.value)" title="Zwischen Seiten der Website wechseln">
-                    <option value="__current__">✏️ Aktuelle Editor-Seite (Live-Stand)</option>
+                    <option value="__current__">Aktuelle Editor-Seite (Live-Stand)</option>
                     <optgroup label="Statische Systemseiten">
-                        <option value="../index.php">🏠 Startseite (index.php)</option>
-                        <option value="../screening-room.php">🎬 Screening Room</option>
-                        <option value="../ueber-uns.php">👥 Über uns</option>
+                        <option value="../index.php">Startseite (index.php)</option>
+                        <option value="../screening-room.php">Screening Room</option>
+                        <option value="../ueber-uns.php">Über uns</option>
                     </optgroup>
                     <optgroup label="CMS-Seiten (Datenbank)">
                         <?php foreach ($all_cms_pages as $cp): ?>
                             <option value="preview.php?page_id=<?php echo (int)$cp['id']; ?>">
-                                📄 <?php echo htmlspecialchars($cp['title']); ?> (/<?php echo htmlspecialchars($cp['slug']); ?>)<?php echo !$cp['is_visible'] ? ' [Entwurf]' : ''; ?>
+                                <?php echo htmlspecialchars($cp['title']); ?> (/<?php echo htmlspecialchars($cp['slug']); ?>)<?php echo !$cp['is_visible'] ? ' [Entwurf]' : ''; ?>
                             </option>
                         <?php endforeach; ?>
                     </optgroup>
                 </select>
 
                 <div class="viewport-btn-group">
-                    <button type="button" class="viewport-btn active" id="vpBtnDesktop" onclick="setPreviewViewport('desktop')" title="Desktop-Ansicht (100%)">🖥️ Desktop</button>
-                    <button type="button" class="viewport-btn" id="vpBtnMobile" onclick="setPreviewViewport('mobile')" title="Smartphone-Ansicht (390 × 844 px)">📱 Mobile</button>
+                    <button type="button" class="viewport-btn active" id="vpBtnDesktop" onclick="setPreviewViewport('desktop')" title="Desktop-Ansicht (100%)">Desktop</button>
+                    <button type="button" class="viewport-btn" id="vpBtnMobile" onclick="setPreviewViewport('mobile')" title="Smartphone-Ansicht (390 × 844 px)">Mobile</button>
                 </div>
 
                 <button type="button" class="admin-btn-outline admin-btn-small" onclick="openPreviewInNewTab()" title="Vorschau in eigenem Browser-Tab öffnen">↗ Tab</button>
@@ -152,7 +152,7 @@ include 'includes/admin_header.php';
         </div>
 
         <div class="topbar-right" id="editorActionButtons">
-            <button type="button" class="admin-btn-outline" id="openSettingsTopBtn" onclick="openUnifiedPageModal(PAGE_ID)">⚙️ Seiteneinstellungen</button>
+            <button type="button" class="admin-btn-outline" id="openSettingsTopBtn" onclick="openUnifiedPageModal(PAGE_ID)">Seiteneinstellungen</button>
             <button type="button" class="admin-btn" id="savePageContentBtn" onclick="savePageBlocks()">Seite speichern</button>
         </div>
     </div>

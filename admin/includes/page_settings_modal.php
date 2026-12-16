@@ -16,8 +16,8 @@ if (!isset($pages_tree_for_modal) || !is_array($pages_tree_for_modal)) {
         </p>
 
         <div class="admin-modal-tabs" role="tablist">
-            <button type="button" class="admin-modal-tab active" id="upfTabBtnGeneral" onclick="switchUnifiedPageTab('general')" role="tab" aria-selected="true">⚙️ Allgemein</button>
-            <button type="button" class="admin-modal-tab" id="upfTabBtnSeo" onclick="switchUnifiedPageTab('seo')" role="tab" aria-selected="false">🔍 SEO &amp; Social</button>
+            <button type="button" class="admin-modal-tab active" id="upfTabBtnGeneral" onclick="switchUnifiedPageTab('general')" role="tab" aria-selected="true">Allgemein</button>
+            <button type="button" class="admin-modal-tab" id="upfTabBtnSeo" onclick="switchUnifiedPageTab('seo')" role="tab" aria-selected="false">SEO &amp; Social</button>
         </div>
 
         <form id="unifiedPageForm" onsubmit="event.preventDefault(); saveUnifiedPageSettings();">
@@ -135,7 +135,7 @@ if (!isset($pages_tree_for_modal) || !is_array($pages_tree_for_modal)) {
                             <span>Kein Bild</span>
                         </div>
                         <div class="media-slot-info">
-                            <strong>🖼️ Social-Share-Vorschaubild (16:9)</strong>
+                            <strong>Social-Share-Vorschaubild (16:9)</strong>
                             <small>Empfohlen: 1200 × 630 px. Erscheint, wenn der Link dieser Seite geteilt wird.</small>
                             <div class="media-slot-actions">
                                 <button type="button" class="admin-btn-outline admin-btn-small" onclick="selectPageOgImage()">Bild wählen</button>

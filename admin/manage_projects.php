@@ -406,7 +406,7 @@ include 'includes/admin_header.php';
                                 <span>Kein Poster</span>
                             </div>
                             <div class="media-slot-info">
-                                <strong>🎬 Film-Poster (Hochformat)</strong>
+                                <strong>Film-Poster (Hochformat)</strong>
                                 <small>Für Projektkarten &amp; 3D-Karussell (empfohlen: 3:4 oder 2:3).</small>
                                 <div class="media-slot-actions">
                                     <button type="button" class="admin-btn-outline admin-btn-small" onclick="selectProjectSingleMedia('poster')">Poster wählen</button>
@@ -421,7 +421,7 @@ include 'includes/admin_header.php';
                                 <span>Kein Cover</span>
                             </div>
                             <div class="media-slot-info">
-                                <strong>🖼️ Cover / Thumbnail (16:9)</strong>
+                                <strong>Cover / Thumbnail (16:9)</strong>
                                 <small>Für Video-Player, Breitbild-Ansichten &amp; Social-Vorschau.</small>
                                 <div class="media-slot-actions">
                                     <button type="button" class="admin-btn-outline admin-btn-small" onclick="selectProjectSingleMedia('cover')">Cover wählen</button>
@@ -435,7 +435,7 @@ include 'includes/admin_header.php';
                     <div style="margin-top: 20px;">
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
                             <div>
-                                <strong style="font-size: 0.9rem; color: var(--white);">🎞️ Szenenbilder-Galerie (Stills)</strong>
+                                <strong style="font-size: 0.9rem; color: var(--white);">Szenenbilder-Galerie (Stills)</strong>
                                 <small class="form-help-text" style="margin-top: 2px;">Wird für die Hover-Diashow auf den Projektkarten und die Projekt-Galerie genutzt.</small>
                             </div>
                             <button type="button" class="admin-btn-outline admin-btn-small" onclick="openMediaManager({

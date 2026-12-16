@@ -421,7 +421,7 @@
       } else if (field === "use_frames") {
         badgeEl.classList.toggle("admin-badge-gold", isActive);
         badgeEl.classList.toggle("admin-badge-draft", !isActive);
-        badgeEl.innerText = isActive ? "🎞️ Frame-Scroll" : "Standard";
+        badgeEl.innerText = isActive ? "Frame-Scroll" : "Standard";
       }
     } catch (e) {
       alert("Verbindungsfehler beim Aktualisieren.");

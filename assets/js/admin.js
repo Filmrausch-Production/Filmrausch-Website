@@ -1142,7 +1142,7 @@ async function toggleProjectStatus(id, field, element) {
           opts.message ||
           "Dieses Element ist mit einem Preset verknüpft. Änderungen wirken sich beim Speichern auf das Preset und alle verknüpften Seiten aus.",
         cancelLabel: opts.cancelLabel || "Abbrechen",
-        discardLabel: opts.detachLabel || "🔓 Entkoppeln",
+        discardLabel: opts.detachLabel || "Entkoppeln",
         saveLabel: opts.editLabel || "★ Preset bearbeiten",
         onDiscard: opts.onDetach || null,
         onSave: async () => {

@@ -734,7 +734,7 @@ body.is-dragging .editor-dropzone.sortable-dragover {
 }
 
 .query-loop-ghost-item::after {
-  content: "🔁 " attr(data-loop-index);
+  content: attr(data-loop-index);
   position: absolute;
   top: 6px;
   right: 6px;
