@@ -126,7 +126,6 @@ if (!empty($_COOKIE['FR_ADMIN_SESS'])) {
     <!-- CSS Stylesheets -->
     <link rel="stylesheet" href="<?php echo $base_path; ?>assets/css/variables.css">
     <link rel="stylesheet" href="<?php echo $base_path; ?>assets/css/style.css">
-    <link rel="stylesheet" href="<?php echo $base_path; ?>assets/css/components.css">
     <link rel="stylesheet" href="<?php echo $base_path; ?>assets/css/responsive.css">
 </head>
 

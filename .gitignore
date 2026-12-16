@@ -6,3 +6,5 @@ Thumbs.db
 .vs
 php.local.ini
 start-dev.ps1
+uploads/media/*
+!uploads/media/.gitkeep
