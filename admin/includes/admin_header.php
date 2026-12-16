@@ -71,7 +71,7 @@
         <a href="manage_content.php" class="<?php echo ($current_page === 'manage_content.php') ? 'active' : ''; ?>">Globale Texte</a>
 
         <div class="sidebar-footer">
-            <a href="../index.php" target="_blank" rel="noopener noreferrer">↗ Live-Website öffnen</a>
+            <a href="/" target="_blank" rel="noopener noreferrer">↗ Live-Website öffnen</a>
             <a href="manage_users.php" class="<?php echo ($current_page === 'manage_users.php') ? 'active' : ''; ?>">Benutzerkonten</a>
             <a href="<?php echo htmlspecialchars($logoutCsrfUrl, ENT_QUOTES, 'UTF-8'); ?>" class="logout-btn">Abmelden</a>
         </div>

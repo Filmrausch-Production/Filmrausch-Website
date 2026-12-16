@@ -32,7 +32,7 @@ include 'includes/admin_header.php';
             <h1 class="admin-page-title">Willkommen zurück, <?php echo htmlspecialchars(!empty($_SESSION['admin_display_name']) ? $_SESSION['admin_display_name'] : ($_SESSION['admin_user'] ?? 'Admin'), ENT_QUOTES, 'UTF-8'); ?></h1>
             <p class="td-muted" style="margin-top: 6px;">Deine zentrale Steuerung für Seiten, visuelle Layouts, Filmprojekte und Medien.</p>
         </div>
-        <a href="../index.php" target="_blank" rel="noopener noreferrer" class="admin-btn-outline">↗ Live-Website ansehen</a>
+        <a href="/" target="_blank" rel="noopener noreferrer" class="admin-btn-outline">↗ Live-Website ansehen</a>
     </header>
 
     <!-- KENNZAHLEN -->
