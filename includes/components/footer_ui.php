@@ -45,8 +45,8 @@ if ($footerPdo !== null) {
 }
 
 $resolveFooterHref = static function (string $url) use ($footer_base): string {
-    $u = trim($url);
-    if ($u === '') {
+    $u = function_exists('sanitize_url') ? sanitize_url($url, '#') : trim($url);
+    if ($u === '' || $u === '#') {
         return '#';
     }
     if (preg_match('/^(https?:\/\/|mailto:|tel:|#)/i', $u)) {

@@ -9,6 +9,46 @@
     <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&family=Work+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../assets/css/variables.css">
     <link rel="stylesheet" href="../assets/css/admin.css">
+    <meta name="csrf-token" content="<?php echo htmlspecialchars($admin_csrf_token ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+    <script>
+    (function () {
+        const meta = document.querySelector('meta[name="csrf-token"]');
+        const token = meta ? meta.getAttribute('content') || '' : '';
+        if (!token) return;
+        window.FR_CSRF_TOKEN = token;
+
+        const origFetch = window.fetch.bind(window);
+        window.fetch = function (input, init) {
+            const opts = init ? Object.assign({}, init) : {};
+            const method = String(opts.method || (input && input.method) || 'GET').toUpperCase();
+            const urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+            const isSameOrigin = !/^https?:\/\//i.test(urlStr) || urlStr.indexOf(window.location.origin) === 0;
+
+            if (method !== 'GET' && method !== 'HEAD' && isSameOrigin) {
+                const headers = new Headers(opts.headers || {});
+                if (!headers.has('X-CSRF-Token')) {
+                    headers.set('X-CSRF-Token', token);
+                }
+                opts.headers = headers;
+            }
+            return origFetch(input, opts);
+        };
+
+        document.addEventListener('submit', function (e) {
+            const form = e.target;
+            if (!form || String(form.method || 'GET').toUpperCase() !== 'POST') return;
+            const action = form.getAttribute('action') || '';
+            if (/^https?:\/\//i.test(action) && action.indexOf(window.location.origin) !== 0) return;
+            if (!form.querySelector('input[name="csrf_token"]')) {
+                const inp = document.createElement('input');
+                inp.type = 'hidden';
+                inp.name = 'csrf_token';
+                inp.value = token;
+                form.appendChild(inp);
+            }
+        }, true);
+    })();
+    </script>
 </head>
 
 <body class="admin-body">

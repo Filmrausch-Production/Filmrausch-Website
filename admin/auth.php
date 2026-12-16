@@ -79,3 +79,34 @@ if ($pdo instanceof PDO) {
 
 // CSRF-Token für geschützte Formulare und den Logout-Link bereitstellen
 $admin_csrf_token = getAdminCsrfToken();
+
+// 5. Zentraler CSRF-Schutz für alle zustandsverändernden Admin-POST-Anfragen
+if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'POST') {
+    $submittedCsrf = (string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? $_POST['csrf_token'] ?? '');
+    if (!verifyAdminCsrfToken($submittedCsrf)) {
+        $acceptHeader = strtolower((string)($_SERVER['HTTP_ACCEPT'] ?? ''));
+        $contentType  = strtolower((string)($_SERVER['CONTENT_TYPE'] ?? ''));
+        $scriptName   = basename((string)($_SERVER['SCRIPT_NAME'] ?? ''));
+        $isAjaxOrApi  = strpos($scriptName, 'api_') === 0
+            || isset($_SERVER['HTTP_X_CSRF_TOKEN'])
+            || strpos($acceptHeader, 'application/json') !== false
+            || strpos($contentType, 'application/json') !== false
+            || isset($_POST['action']);
+
+        if (!headers_sent()) {
+            http_response_code(403);
+            if ($isAjaxOrApi) {
+                header('Content-Type: application/json; charset=utf-8');
+            }
+        }
+        if ($isAjaxOrApi) {
+            echo json_encode([
+                'success' => false,
+                'message' => 'Ungültiges Sicherheits-Token (CSRF). Bitte lade die Seite einmal neu.',
+            ], JSON_UNESCAPED_UNICODE);
+        } else {
+            echo 'Ungültiges Sicherheits-Token (CSRF). Bitte lade die Seite neu.';
+        }
+        exit;
+    }
+}

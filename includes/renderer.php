@@ -130,7 +130,11 @@ function parseVideoProvider(string $url): array
     }
 
     // Direkte Video-Datei (MP4 / WebM / MOV / OGG)
-    return ['provider' => 'mp4', 'id' => '', 'hash' => '', 'src' => $url];
+    $cleanSrc = sanitize_url($url, '');
+    if ($cleanSrc === '') {
+        return ['provider' => 'none', 'id' => '', 'hash' => '', 'src' => ''];
+    }
+    return ['provider' => 'mp4', 'id' => '', 'hash' => '', 'src' => $cleanSrc];
 }
 
 /**
@@ -700,7 +704,12 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
         // ATOME (Inhalts-Blöcke)
         // ==========================================
         case 'headline':
-            $level = isset($content['level']) ? (int)$content['level'] : 2;
+            $level = 2;
+            if (isset($content['level']) && is_numeric($content['level'])) {
+                $level = (int)$content['level'];
+            } elseif (!empty($content['tag']) && preg_match('/^h([1-6])$/i', trim((string)$content['tag']), $tm)) {
+                $level = (int)$tm[1];
+            }
             if ($level < 1 || $level > 6) {
                 $level = 2;
             }
@@ -711,7 +720,7 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
             break;
 
         case 'text':
-            $textHtml = (string)($content['html'] ?? '');
+            $textHtml = sanitize_rich_text_html((string)($content['html'] ?? ''));
             if ($textHtml !== '') {
                 // Falls der Text-Block direkt per Magic Link (z. B. {{description}}) ohne <p>-Tags befüllt wurde,
                 // umschließen wir ihn sauber mit <p>, damit Zeilenhöhe & Typografie identisch zu Quill sind.
@@ -731,17 +740,19 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
             $action = (isset($content['action']) && is_array($content['action'])) ? $content['action'] : null;
 
             if ($action !== null) {
-                $mode = (string)($action['mode'] ?? 'internal');
+                $rawMode = (string)($action['mode'] ?? $action['type'] ?? 'internal');
+                $modeMap = ['open_popup' => 'popup_open', 'close_popup' => 'popup_close', 'page' => 'internal', 'url' => 'external'];
+                $mode    = $modeMap[$rawMode] ?? $rawMode;
 
                 if ($mode === 'popup_open') {
-                    $popupTarget = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($action['popupId'] ?? ''));
+                    $popupTarget = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($action['popupId'] ?? $action['popup_id'] ?? ''));
                     $clsAttr     = ' class="' . implode(' ', $btnClasses) . '"';
                     $html       .= '<a href="#" role="button" data-popup-open="' . htmlspecialchars($popupTarget, ENT_QUOTES, 'UTF-8') . '"' . $clsAttr . '>' . $text . '</a>';
                     break;
                 }
 
                 if ($mode === 'popup_close') {
-                    $popupTarget = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($action['popupId'] ?? ''));
+                    $popupTarget = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($action['popupId'] ?? $action['popup_id'] ?? ''));
                     $targetAttr  = $popupTarget !== ''
                         ? ' data-popup-target="' . htmlspecialchars($popupTarget, ENT_QUOTES, 'UTF-8') . '"'
                         : '';
@@ -751,12 +762,13 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
                 }
 
                 if ($mode === 'internal') {
-                    $pageUrl = trim((string)($action['pageUrl'] ?? '/index.php'));
+                    $pageUrl = trim((string)($action['pageUrl'] ?? $action['url'] ?? '/'));
                     $anchor  = trim((string)($action['anchor'] ?? ''));
                     if ($anchor !== '' && $anchor[0] !== '#') {
                         $anchor = '#' . $anchor;
                     }
-                    $finalHref   = htmlspecialchars(($pageUrl !== '' ? $pageUrl : '#') . $anchor, ENT_QUOTES, 'UTF-8');
+                    $safeHref    = sanitize_url(($pageUrl !== '' ? $pageUrl : '#') . $anchor, '#');
+                    $finalHref   = htmlspecialchars($safeHref, ENT_QUOTES, 'UTF-8');
                     $newTab      = !empty($action['newTab']);
                     $useAperture = !$newTab && !empty($action['useAperture']) && $anchor === '';
 
@@ -770,8 +782,8 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
                 }
 
                 // mode === 'external'
-                $extUrl     = trim((string)($action['url'] ?? '#'));
-                $finalHref  = htmlspecialchars($extUrl !== '' ? $extUrl : '#', ENT_QUOTES, 'UTF-8');
+                $extUrl     = sanitize_url((string)($action['url'] ?? '#'), '#');
+                $finalHref  = htmlspecialchars($extUrl, ENT_QUOTES, 'UTF-8');
                 $targetAttr = !empty($action['newTab']) ? ' target="_blank" rel="noopener noreferrer"' : '';
                 $clsAttr    = ' class="' . implode(' ', $btnClasses) . '"';
                 $html      .= '<a href="' . $finalHref . '"' . $clsAttr . $targetAttr . '>' . $text . '</a>';
@@ -779,10 +791,10 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
             }
 
             // Abwärtskompatibilität für bestehende Buttons ohne action-Objekt
-            $url     = htmlspecialchars((string)($content['url'] ?? '#'), ENT_QUOTES, 'UTF-8');
+            $url     = htmlspecialchars(sanitize_url((string)($content['url'] ?? '#'), '#'), ENT_QUOTES, 'UTF-8');
             $target  = !empty($content['new_tab']) ? ' target="_blank" rel="noopener noreferrer"' : '';
             $clsAttr = ' class="' . implode(' ', $btnClasses) . '"';
-            $html   .= '<a href="' . ($url !== '' ? $url : '#') . '"' . $clsAttr . $target . '>' . $text . '</a>';
+            $html   .= '<a href="' . $url . '"' . $clsAttr . $target . '>' . $text . '</a>';
             break;
 
         case 'image':
@@ -1015,7 +1027,7 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
             break;
 
         case 'customHtml':
-            $embedCode  = trim((string)($content['html'] ?? ''));
+            $embedCode  = trim((string)($content['html'] ?? $content['code'] ?? ''));
             $embedLabel = trim((string)($content['label'] ?? ''));
             $embedCls   = implode(' ', array_merge(['cms-custom-html'], $safeClasses));
 
@@ -1092,36 +1104,38 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
                 // Action-Router auf der Projekt-Karte auswerten (PopUp öffnen, interne Seite, externe URL oder keine Aktion)
                 $cardAction = (isset($content['action']) && is_array($content['action'])) ? $content['action'] : null;
                 if ($cardAction !== null) {
-                    $cMode = (string)($cardAction['mode'] ?? 'internal');
+                    $rawCMode = (string)($cardAction['mode'] ?? $cardAction['type'] ?? 'internal');
+                    $cModeMap = ['open_popup' => 'popup_open', 'close_popup' => 'popup_close', 'page' => 'internal', 'url' => 'external'];
+                    $cMode    = $cModeMap[$rawCMode] ?? $rawCMode;
                     if ($cMode === 'none') {
                         $project_disable_link = true;
                         $project_use_aperture = false;
                     } elseif ($cMode === 'popup_open') {
-                        $popupTarget          = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($cardAction['popupId'] ?? ''));
+                        $popupTarget          = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($cardAction['popupId'] ?? $cardAction['popup_id'] ?? ''));
                         $project_link         = '#';
                         $project_use_aperture = false;
                         $project_extra_attrs  = ' role="button" data-popup-open="' . htmlspecialchars($popupTarget, ENT_QUOTES, 'UTF-8') . '"';
                     } elseif ($cMode === 'popup_close') {
-                        $popupTarget          = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($cardAction['popupId'] ?? ''));
+                        $popupTarget          = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($cardAction['popupId'] ?? $cardAction['popup_id'] ?? ''));
                         $project_link         = '#';
                         $project_use_aperture = false;
                         $project_extra_attrs  = ' role="button" data-popup-action="close"'
                             . ($popupTarget !== '' ? ' data-popup-target="' . htmlspecialchars($popupTarget, ENT_QUOTES, 'UTF-8') . '"' : '');
                     } elseif ($cMode === 'internal') {
-                        $pageUrl = trim((string)($cardAction['pageUrl'] ?? '/screening-room.php'));
+                        $pageUrl = trim((string)($cardAction['pageUrl'] ?? $cardAction['url'] ?? '/screening-room'));
                         $anchor  = trim((string)($cardAction['anchor'] ?? ''));
                         if ($anchor !== '' && $anchor[0] !== '#') {
                             $anchor = '#' . $anchor;
                         }
-                        $project_link         = ($pageUrl !== '' ? $pageUrl : '#') . $anchor;
+                        $project_link         = sanitize_url(($pageUrl !== '' ? $pageUrl : '#') . $anchor, '#');
                         $newTab               = !empty($cardAction['newTab']);
                         $project_use_aperture = !$newTab && !empty($cardAction['useAperture']) && $anchor === '';
                         if ($newTab) {
                             $project_extra_attrs = ' target="_blank" rel="noopener noreferrer"';
                         }
                     } elseif ($cMode === 'external') {
-                        $extUrl               = trim((string)($cardAction['url'] ?? '#'));
-                        $project_link         = $extUrl !== '' ? $extUrl : '#';
+                        $extUrl               = sanitize_url((string)($cardAction['url'] ?? '#'), '#');
+                        $project_link         = $extUrl;
                         $project_use_aperture = false;
                         if (!empty($cardAction['newTab'])) {
                             $project_extra_attrs = ' target="_blank" rel="noopener noreferrer"';
@@ -1139,11 +1153,11 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
 
         case 'projectCredits':
             $creditsData = null;
-            $rawSource   = trim((string)($rawContent['credits_source'] ?? ''));
+            $rawSource   = trim((string)($rawContent['credits_source'] ?? $rawContent['credits_data'] ?? ''));
             $projectId   = $content['project_id'] ?? null;
 
             if ($rawSource !== '') {
-                $creditsData = $content['credits_source'] ?? '';
+                $creditsData = $content['credits_source'] ?? $content['credits_data'] ?? '';
             } elseif ($projectId !== null && $projectId !== '' && is_numeric($projectId) && (int)$projectId > 0) {
                 if (!empty($current_context['id']) && (int)$current_context['id'] === (int)$projectId && array_key_exists('credits', $current_context)) {
                     $creditsData = $current_context['credits'];

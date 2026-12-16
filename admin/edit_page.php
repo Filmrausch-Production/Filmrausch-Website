@@ -128,12 +128,7 @@ include 'includes/admin_header.php';
             <div class="live-preview-toolbar" id="livePreviewToolbar" style="display: none;">
                 <select id="livePreviewPageSelect" class="admin-input live-preview-select" onchange="switchLivePreviewTarget(this.value)" title="Zwischen Seiten der Website wechseln">
                     <option value="__current__">Aktuelle Editor-Seite (Live-Stand)</option>
-                    <optgroup label="Statische Systemseiten">
-                        <option value="../index.php">Startseite (index.php)</option>
-                        <option value="../screening-room.php">Screening Room</option>
-                        <option value="../ueber-uns.php">Über uns</option>
-                    </optgroup>
-                    <optgroup label="CMS-Seiten (Datenbank)">
+                    <optgroup label="CMS-Seiten">
                         <?php foreach ($all_cms_pages as $cp): ?>
                             <option value="preview.php?page_id=<?php echo (int)$cp['id']; ?>">
                                 <?php echo htmlspecialchars($cp['title']); ?> (/<?php echo htmlspecialchars($cp['slug']); ?>)<?php echo !$cp['is_visible'] ? ' [Entwurf]' : ''; ?>
@@ -259,6 +254,7 @@ include 'includes/admin_header.php';
     <input type="hidden" id="settingUseFramesState" value="<?php echo $use_frames; ?>">
     <input type="hidden" id="settingHideNavbarState" value="<?php echo $hide_navbar_state; ?>">
     <form id="livePreviewPostForm" action="preview.php" method="POST" target="livePreviewFrame" style="display: none;">
+        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($admin_csrf_token ?? '', ENT_QUOTES, 'UTF-8'); ?>">
         <input type="hidden" name="page_id" value="<?php echo (int)$page_id; ?>">
         <input type="hidden" name="use_frames" id="previewInputUseFrames" value="<?php echo $use_frames; ?>">
         <input type="hidden" name="hide_navbar_on_top" id="previewInputHideNavbar" value="<?php echo $hide_navbar_state; ?>">

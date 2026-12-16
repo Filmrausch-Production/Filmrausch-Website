@@ -100,3 +100,41 @@ function truncate_text(?string $text, int $width = 80, string $trimMarker = '...
 
     return substr($str, 0, $sliceLen) . $trimMarker;
 }
+
+/**
+ * Prüft und bereinigt eine URL gegen XSS-Schemata (javascript:, vbscript:, data:).
+ * Erlaubt http(s)://, mailto:, tel:, relative Pfade (/...) und Anker (#...).
+ */
+function sanitize_url(?string $url, string $fallback = '#'): string
+{
+    $u = trim((string)($url ?? ''));
+    if ($u === '') {
+        return $fallback;
+    }
+    // Steuerzeichen & Leerzeichen im Schema-Präfix entfernen, um Verschleierungen (z. B. "java\tscript:") zu erkennen
+    $normalized = preg_replace('/[\x00-\x20]+/', '', strtolower($u));
+    if (preg_match('/^(javascript|vbscript|data):/i', (string)$normalized)) {
+        return $fallback;
+    }
+    return $u;
+}
+
+/**
+ * Bereinigt WYSIWYG-HTML aus Text-Blöcken gegen eingeschleuste Skripte und Inline-Event-Handler,
+ * während alle normalen Textformatierungen (p, strong, em, u, s, ul, ol, li, h1-h6, a, span, br, blockquote) erhalten bleiben.
+ */
+function sanitize_rich_text_html(?string $html): string
+{
+    $clean = (string)($html ?? '');
+    if ($clean === '') {
+        return '';
+    }
+    // Gefährliche aktive Container-Tags entfernen
+    $clean = (string)preg_replace('#<(script|iframe|object|embed|applet|meta|link|style|form)\b[^>]*>.*?</\1>#is', '', $clean);
+    $clean = (string)preg_replace('#<(script|iframe|object|embed|applet|meta|link|style|form|input|button)\b[^>]*/?>#is', '', $clean);
+    // Inline-Event-Handler (onclick=, onerror=, onload= usw.) entfernen
+    $clean = (string)preg_replace('/\s+on[a-zA-Z0-9_-]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $clean);
+    // Gefährliche Protokolle in href/src entschärfen
+    $clean = (string)preg_replace('/\b(href|src)\s*=\s*(["\']?)\s*(?:javascript|vbscript|data):[^"\'>\s]*\2/i', '$1="#"', $clean);
+    return $clean;
+}

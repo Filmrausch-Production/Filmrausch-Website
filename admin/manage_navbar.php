@@ -110,7 +110,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'toggl
         exit;
     }
     $pdo->prepare("UPDATE navbar_items SET $field = NOT $field WHERE id = ?")->execute([$id]);
-    $val = (int)$pdo->query("SELECT $field FROM navbar_items WHERE id = " . $id)->fetchColumn();
+    $valStmt = $pdo->prepare("SELECT $field FROM navbar_items WHERE id = ? LIMIT 1");
+    $valStmt->execute([$id]);
+    $val = (int)$valStmt->fetchColumn();
     echo json_encode(['success' => true, 'value' => $val]);
     exit;
 }

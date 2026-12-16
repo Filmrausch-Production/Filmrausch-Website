@@ -1318,116 +1318,116 @@ const apertureOverlay = document.getElementById('aperture');
 
 apertureLinks.forEach(link => {
     link.addEventListener('click', (e) => {
-        e.preventDefault(); 
-        closeMenu(); 
         const target = link.getAttribute('href');
+        if (!target || target === '#' || target.startsWith('#')) {
+            return;
+        }
+        e.preventDefault();
+        closeMenu();
         if (apertureOverlay) apertureOverlay.classList.add('close-iris');
         setTimeout(() => {
-            if (target === '#') {
-                alert('Animation: Blende schließt. Hier lädt die Unterseite.');
-                if (apertureOverlay) apertureOverlay.classList.remove('close-iris'); 
-            } else if (target) {
-                window.location.href = target;
-            }
+            window.location.href = target;
         }, 700);
     });
 });
 
-// === Eigene Fehlermeldungen & Formular Logik ===
-const contactForm = document.getElementById('contactForm');
-
-// Nur ausführen, wenn das Formular auf der aktuellen Seite existiert
-if (contactForm) {
-    const requiredElements = contactForm.querySelectorAll('[required]');
-
+// === Eigene Fehlermeldungen & Kontaktformular-Logik (unterstützt beliebig viele Instanzen pro Seite / Modal) ===
+(function initAllContactForms() {
     const customErrorMessages = {
-        'formSalutation': 'Bitte wähle eine Anrede aus.',
-        'formName': 'Bitte verrate uns deinen Namen.',
-        'formEmail': {
+        salutation: 'Bitte wähle eine Anrede aus.',
+        name: 'Bitte verrate uns deinen Namen.',
+        email: {
             valueMissing: 'Bitte gib deine E-Mail-Adresse ein.',
             typeMismatch: 'Das sieht nicht wie eine gültige E-Mail aus (z.B. hallo@firma.de).'
         },
-        'formPhone': 'Bitte hinterlasse eine Telefonnummer.',
-        'formType': 'Welche Art von Projekt planst du?',
-        'formMessage': 'Bitte beschreibe uns kurz deine Vision.',
-        'privacyCheck': 'Bitte stimme der Datenschutzerklärung zu.'
+        phone: 'Bitte hinterlasse eine Telefonnummer.',
+        type: 'Welche Art von Projekt planst du?',
+        message: 'Bitte beschreibe uns kurz deine Vision.',
+        privacy: 'Bitte stimme der Datenschutzerklärung zu.'
     };
 
-    requiredElements.forEach(elem => {
-        elem.addEventListener('invalid', function(e) {
-            let msg = 'Dieses Feld ist erforderlich.';
-            const messages = customErrorMessages[this.id];
-                    
-            if (this.validity.valueMissing && messages) {
-                msg = typeof messages === 'object' ? messages.valueMissing : messages;
-            } else if (this.validity.typeMismatch && messages) {
-                msg = typeof messages === 'object' ? messages.typeMismatch : 'Ungültiges Format.';
-            }
-                    
-            this.setCustomValidity(msg);
-            this.classList.add('field-error');
+    document.querySelectorAll('.contact-form-container').forEach((container) => {
+        if (container.dataset.cfBound === '1') return;
+        container.dataset.cfBound = '1';
+
+        const formEl = container.querySelector('form.contact-form');
+        const hiddenIframe = container.querySelector('iframe.cf-hidden-iframe') || document.getElementById('hidden_iframe');
+        const successMessage = container.querySelector('.cf-success-message') || document.getElementById('successMessage');
+        if (!formEl) return;
+
+        formEl.querySelectorAll('[required]').forEach((elem) => {
+            elem.addEventListener('invalid', function () {
+                let msg = 'Dieses Feld ist erforderlich.';
+                const key = this.getAttribute('data-cf-field') || '';
+                const messages = customErrorMessages[key];
+
+                if (this.validity.valueMissing && messages) {
+                    msg = typeof messages === 'object' ? messages.valueMissing : messages;
+                } else if (this.validity.typeMismatch && messages) {
+                    msg = typeof messages === 'object' ? messages.typeMismatch : 'Ungültiges Format.';
+                }
+
+                this.setCustomValidity(msg);
+                this.classList.add('field-error');
+            });
+
+            const clearErr = function () {
+                this.setCustomValidity('');
+                this.classList.remove('field-error');
+            };
+            elem.addEventListener('input', clearErr);
+            elem.addEventListener('change', clearErr);
         });
 
-        elem.addEventListener('input', function() {
-            this.setCustomValidity('');
-            this.classList.remove('field-error');
-        });
-        elem.addEventListener('change', function() {
-            this.setCustomValidity('');
-            this.classList.remove('field-error');
-        });
+        if (hiddenIframe && successMessage) {
+            let formSubmitted = false;
+            formEl.addEventListener('submit', () => {
+                formSubmitted = true;
+            });
+            hiddenIframe.addEventListener('load', () => {
+                if (formSubmitted) {
+                    formEl.style.display = 'none';
+                    successMessage.style.display = 'block';
+                    formSubmitted = false;
+                }
+            });
+        }
     });
-}
+})();
 
-// === Kontaktformular Logik (Google Forms Iframe Hack) ===
-document.addEventListener('DOMContentLoaded', () => {
-    // Erneute Suche, falls DOMContentLoaded später triggert
-    const formEl = document.getElementById('contactForm');
-    const hiddenIframe = document.getElementById('hidden_iframe');
-    const successMessage = document.getElementById('successMessage');
-
-    if (formEl && hiddenIframe && successMessage) {
-        let formSubmitted = false;
-
-        formEl.addEventListener('submit', () => {
-            formSubmitted = true;
-        });
-
-        hiddenIframe.addEventListener('load', () => {
-            if (formSubmitted) {
-                // Das Formular ausblenden und die Erfolgsmeldung anzeigen
-                formEl.style.display = 'none';
-                successMessage.style.display = 'block';
-                formSubmitted = false;
-            }
-        });
-    }
-});
-
-// === Overlap-Schutz für den Scroll-Indicator ===
+// === Overlap-Schutz für den Scroll-Indicator (unterstützt .frame & CMS-Sections) ===
 function checkIndicatorOverlap() {
-    const frames = document.querySelectorAll('.frame');
+    const frames = document.querySelectorAll('.frame, .cms-page-content > section');
     frames.forEach(frame => {
-        const indicator = frame.querySelector('.scroll-indicator');
-        if (!indicator) return;
-                
+        const indicator = frame.querySelector(':scope > .scroll-indicator');
+        if (!indicator || indicator.classList.contains('is-editor-preview')) return;
+
         indicator.classList.remove('indicator-hidden');
         const indRect = indicator.getBoundingClientRect();
+        if (indRect.width === 0 && indRect.height === 0) return;
         let isOverlapping = false;
-                
+
         Array.from(frame.children).forEach(child => {
-            if (child === indicator || child.tagName === 'IFRAME' || child.classList.contains('video-container') || child.classList.contains('logo-mask')) return;
-                    
+            if (
+                child === indicator ||
+                child.tagName === 'IFRAME' ||
+                child.classList.contains('video-container') ||
+                child.classList.contains('section-bg-video-layer') ||
+                child.classList.contains('logo-mask')
+            ) {
+                return;
+            }
+
             const childRect = child.getBoundingClientRect();
-                    
-            if (!(indRect.right < childRect.left || 
-                    indRect.left > childRect.right || 
-                    indRect.bottom < childRect.top || 
+
+            if (!(indRect.right < childRect.left ||
+                    indRect.left > childRect.right ||
+                    indRect.bottom < childRect.top ||
                     indRect.top > childRect.bottom)) {
                 isOverlapping = true;
             }
         });
-                
+
         if (isOverlapping) {
             indicator.classList.add('indicator-hidden');
         }

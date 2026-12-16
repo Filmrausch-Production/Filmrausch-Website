@@ -64,7 +64,7 @@ $renderNavAnchor = static function (array $item) use ($nav_base): string {
 
     if ($actionType === 'popup') {
         $popupId = preg_replace('/[^a-zA-Z0-9_-]/', '', ltrim($rawTarget, '#'));
-        return '<a href="#" data-action-type="open_popup" data-popup-id="' . htmlspecialchars($popupId, ENT_QUOTES, 'UTF-8') . '" onclick="closeMenu()"' . $styleAttr . '>'
+        return '<a href="#" role="button" data-popup-open="' . htmlspecialchars($popupId, ENT_QUOTES, 'UTF-8') . '" onclick="closeMenu()"' . $styleAttr . '>'
             . htmlspecialchars($label, ENT_QUOTES, 'UTF-8')
             . '</a>';
     }
@@ -87,8 +87,8 @@ $renderNavAnchor = static function (array $item) use ($nav_base): string {
             . htmlspecialchars($label, ENT_QUOTES, 'UTF-8')
             . '</a>';
     }
-    $href = $rawTarget !== '' ? $rawTarget : '#';
-    return '<a href="' . htmlspecialchars($href, ENT_QUOTES, 'UTF-8') . '"' . $targetAttr . $styleAttr . '>'
+    $safeHref = function_exists('sanitize_url') ? sanitize_url($rawTarget, '#') : ($rawTarget !== '' ? $rawTarget : '#');
+    return '<a href="' . htmlspecialchars($safeHref, ENT_QUOTES, 'UTF-8') . '"' . $targetAttr . $styleAttr . '>'
         . htmlspecialchars($label, ENT_QUOTES, 'UTF-8')
         . '</a>';
 };

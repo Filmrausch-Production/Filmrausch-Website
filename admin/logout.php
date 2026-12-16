@@ -4,9 +4,9 @@ require_once __DIR__ . '/includes/security.php';
 
 startSecureAdminSession();
 
-// Schutz vor erzwungenem Cross-Site-Logout (CSRF-Prüfung per POST oder GET-Token)
-$token = $_POST['csrf_token'] ?? $_GET['csrf'] ?? '';
-if (!empty($_SESSION['csrf_token']) && $token !== '' && !verifyAdminCsrfToken((string)$token)) {
+// Schutz vor erzwungenem Cross-Site-Logout (verpflichtende CSRF-Prüfung per POST oder GET-Token)
+$token = (string)($_POST['csrf_token'] ?? $_GET['csrf'] ?? '');
+if (!empty($_SESSION['csrf_token']) && !verifyAdminCsrfToken($token)) {
     header('Location: dashboard.php');
     exit;
 }

@@ -32,7 +32,8 @@ try {
         }
     }
 } catch (PDOException $e) {
-    die("<div class='admin-alert admin-alert-error'><strong>Datenbank-Fehler (Setup):</strong><br> " . htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8') . "</div>");
+    error_log('[Filmrausch manage_content setup] ' . $e->getMessage());
+    die("<div class='admin-alert admin-alert-error'><strong>Datenbank-Fehler:</strong> Die Inhalte konnten nicht initialisiert werden.</div>");
 }
 
 $success_msg = '';
@@ -45,14 +46,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['content']) && is_arra
         }
         $success_msg = "Alle Texte wurden erfolgreich aktualisiert!";
     } catch (PDOException $e) {
-        die("<div class='admin-alert admin-alert-error'><strong>Datenbank-Fehler (Update):</strong><br> " . htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8') . "</div>");
+        error_log('[Filmrausch manage_content update] ' . $e->getMessage());
+        die("<div class='admin-alert admin-alert-error'><strong>Datenbank-Fehler:</strong> Die Änderungen konnten nicht gespeichert werden.</div>");
     }
 }
 
 try {
     $contents = $pdo->query("SELECT * FROM site_content WHERE section_key != 'footer_config_json' ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
 } catch (PDOException $e) {
-    die("<div class='admin-alert admin-alert-error'><strong>Datenbank-Fehler (Abruf):</strong><br> " . htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8') . "</div>");
+    error_log('[Filmrausch manage_content fetch] ' . $e->getMessage());
+    die("<div class='admin-alert admin-alert-error'><strong>Datenbank-Fehler:</strong> Die Inhalte konnten nicht geladen werden.</div>");
 }
 
 include __DIR__ . '/includes/admin_header.php';
@@ -73,6 +76,7 @@ include __DIR__ . '/includes/admin_header.php';
     <?php endif; ?>
 
     <form method="POST" action="manage_content.php" class="card mt-30">
+        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($admin_csrf_token ?? '', ENT_QUOTES, 'UTF-8'); ?>">
         <?php foreach ($contents as $row): ?>
             <?php $safeKey = htmlspecialchars((string)$row['section_key'], ENT_QUOTES, 'UTF-8'); ?>
             <div class="admin-form-group">
