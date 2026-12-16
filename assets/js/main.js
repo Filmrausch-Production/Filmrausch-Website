@@ -1395,12 +1395,12 @@ apertureLinks.forEach(link => {
     });
 })();
 
-// === Overlap-Schutz für den Scroll-Indicator (unterstützt .frame & CMS-Sections) ===
+// === Overlap-Schutz für den Scroll-Indicator auf statischen .frame-Seiten ===
 function checkIndicatorOverlap() {
-    const frames = document.querySelectorAll('.frame, .cms-page-content > section');
+    const frames = document.querySelectorAll('.frame');
     frames.forEach(frame => {
-        const indicator = frame.querySelector(':scope > .scroll-indicator');
-        if (!indicator || indicator.classList.contains('is-editor-preview')) return;
+        const indicator = frame.querySelector(':scope > .scroll-indicator:not(.cms-scroll-indicator)');
+        if (!indicator) return;
 
         indicator.classList.remove('indicator-hidden');
         const indRect = indicator.getBoundingClientRect();

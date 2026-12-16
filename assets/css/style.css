@@ -353,8 +353,6 @@ video {
 
 .bg-dark {
   background-color: #05080c;
-  border-top: 1px solid rgba(223, 202, 155, 0.1);
-  border-bottom: 1px solid rgba(223, 202, 155, 0.1);
 }
 
 .bg-gold {
@@ -2743,6 +2741,7 @@ section.has-bg-media,
 section.has-bg-image,
 .editor-dropzone.has-bg-media {
   position: relative;
+  isolation: isolate;
   overflow: hidden;
 }
 
@@ -2755,7 +2754,15 @@ section.has-bg-image,
 }
 
 section.has-bg-media::before,
-section.has-bg-image::before,
+section.has-bg-image::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background: transparent;
+}
+
 .editor-dropzone.has-bg-media::before {
   content: "";
   position: absolute;
@@ -2817,19 +2824,34 @@ section.section-letterbox,
   border-bottom: 1px solid rgba(223, 202, 155, 0.16);
 }
 
-/* CMS Scroll-Indicator Baustein */
+/* CMS Scroll-Indicator Baustein – immer sichtbar am unteren Rand der Section */
 button.cms-scroll-indicator {
   background: transparent;
   border: none;
   font-family: var(--font-body);
 }
 
-section > button.cms-scroll-indicator:not(.is-editor-preview) {
+.cms-page-content section:has(.cms-scroll-indicator:not(.is-editor-preview)) {
+  padding-bottom: 96px;
+}
+
+.cms-page-content section .cms-scroll-indicator:not(.is-editor-preview) {
   position: absolute !important;
-  bottom: 38px;
+  bottom: 22px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 50;
+  opacity: 0.85 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+}
+
+.cms-page-content section.is-fullscreen .cms-scroll-indicator:not(.is-editor-preview) {
+  bottom: 38px;
+}
+
+.cms-page-content section .cms-scroll-indicator:not(.is-editor-preview):hover {
+  opacity: 1 !important;
 }
 
 button.cms-scroll-indicator.is-editor-preview {
@@ -2843,8 +2865,6 @@ button.cms-scroll-indicator.is-editor-preview {
   border-radius: 4px;
 }
 
-section.has-bg-media > *:not(.section-bg-video-layer):not(.cms-scroll-indicator):not(.scroll-indicator),
-section.has-bg-image > *:not(.section-bg-video-layer):not(.cms-scroll-indicator):not(.scroll-indicator),
 .editor-dropzone.has-bg-media > *:not(.editor-section-bg-video) {
   position: relative;
   z-index: 2;
@@ -2863,7 +2883,7 @@ section.has-bg-image > *:not(.section-bg-video-layer):not(.cms-scroll-indicator)
   inset: 0;
   width: 100%;
   height: 100%;
-  z-index: 0;
+  z-index: -2;
   background: transparent;
 }
 
