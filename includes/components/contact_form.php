@@ -3,13 +3,23 @@
 static $contactFormSeq = 0;
 $contactFormSeq++;
 $cfUid        = 'cf_' . $contactFormSeq;
-$iframeName   = 'hidden_iframe_' . $cfUid;
 $privacyId    = 'privacyCheck_' . $cfUid;
+$captchaId    = 'captchaCheck_' . $cfUid;
+$honeypotId   = 'websiteUrl_' . $cfUid;
 $formTitle    = isset($title) ? (string)$title : '';
 $formSubTitle = isset($subTitle) ? (string)$subTitle : '';
-$privacyHref  = (strpos(str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? ''), '/admin/') !== false)
-    ? '../datenschutz'
-    : '/datenschutz';
+
+$isAdminCtx   = (strpos(str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? ''), '/admin/') !== false);
+$privacyHref  = $isAdminCtx ? '../datenschutz' : '/datenschutz';
+$submitAction = $isAdminCtx ? '../contact_submit.php' : '/contact_submit.php';
+
+// Signierter Zeitstempel für serverseitige Mindest-Ausfüllzeit (identischer HMAC-Key wie in contact_submit.php)
+$cfFormTs = time();
+$cfDbPass = isset($GLOBALS['password']) ? (string)$GLOBALS['password'] : '';
+$cfDbName = isset($GLOBALS['dbname']) ? (string)$GLOBALS['dbname'] : '';
+$cfRoot   = dirname(__DIR__, 2);
+$cfSecret = hash('sha256', 'fr_contact_pow_v1|' . $cfDbPass . '|' . $cfDbName . '|' . $cfRoot);
+$cfTsSig  = hash_hmac('sha256', 'form_ts|' . $cfFormTs, $cfSecret);
 ?>
 <div class="contact-form-container" data-contact-instance="<?php echo $cfUid; ?>" style="max-width: 800px; margin: 0 auto;">
     <?php if ($formTitle !== ''): ?>
@@ -19,28 +29,36 @@ $privacyHref  = (strpos(str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? ''), '
         <p><?php echo htmlspecialchars($formSubTitle, ENT_QUOTES, 'UTF-8'); ?></p>
     <?php endif; ?>
 
-    <iframe name="<?php echo $iframeName; ?>" class="cf-hidden-iframe" style="display:none;"></iframe>
+    <form class="contact-form" action="<?php echo htmlspecialchars($submitAction, ENT_QUOTES, 'UTF-8'); ?>" method="POST" novalidate>
+        <!-- Unsichtbares Honeypot-Feld gegen automatische Spam-Bots -->
+        <div class="cf-hp-field" aria-hidden="true">
+            <label for="<?php echo $honeypotId; ?>">Website</label>
+            <input type="text" id="<?php echo $honeypotId; ?>" name="website_url" tabindex="-1" autocomplete="off" value="">
+        </div>
 
-    <form class="contact-form" action="https://docs.google.com/forms/d/e/1FAIpQLSedYJ_e9UqTNoj9rCAKrqa1C7Sy2_MDOCjOsuwSAx5wfAoC7g/formResponse" method="POST" target="<?php echo $iframeName; ?>">
+        <input type="hidden" name="form_ts" value="<?php echo $cfFormTs; ?>">
+        <input type="hidden" name="form_ts_sig" value="<?php echo htmlspecialchars($cfTsSig, ENT_QUOTES, 'UTF-8'); ?>">
+        <input type="hidden" name="pow_payload" class="cf-pow-payload" value="">
+
         <div class="form-row">
-            <select name="entry.205965098" data-cf-field="salutation" class="short" required>
+            <select name="salutation" data-cf-field="salutation" class="short" required>
                 <option value="" disabled selected>Anrede</option>
                 <option value="Keine Angabe">-</option>
                 <option value="Frau">Frau</option>
                 <option value="Herr">Herr</option>
                 <option value="Divers">Divers</option>
             </select>
-            <input type="text" name="entry.1803228710" data-cf-field="name" class="long" placeholder="Vor- und Nachname" required>
+            <input type="text" name="name" data-cf-field="name" class="long" placeholder="Vor- und Nachname" required>
         </div>
 
-        <input type="text" name="entry.263733472" data-cf-field="company" placeholder="Unternehmen (optional)">
+        <input type="text" name="company" data-cf-field="company" placeholder="Unternehmen (optional)">
 
         <div class="form-row stack-mobile">
-            <input type="email" name="entry.124849558" data-cf-field="email" class="half" placeholder="E-Mail Adresse" required>
-            <input type="tel" name="entry.1891578847" data-cf-field="phone" class="half" placeholder="Telefonnummer" required>
+            <input type="email" name="email" data-cf-field="email" class="half" placeholder="E-Mail Adresse" required>
+            <input type="tel" name="phone" data-cf-field="phone" class="half" placeholder="Telefonnummer" required>
         </div>
 
-        <select name="entry.1003662696" data-cf-field="type" required>
+        <select name="type" data-cf-field="type" required>
             <option value="" disabled selected>Art des Projekts...</option>
             <option value="Kultur">Kultur</option>
             <option value="Event">Event</option>
@@ -52,15 +70,36 @@ $privacyHref  = (strpos(str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? ''), '
             <option value="Andere">Andere Idee</option>
         </select>
 
-        <textarea name="entry.1984743621" data-cf-field="message" rows="4" placeholder="Erzähle uns kurz von deiner Vision..." required></textarea>
+        <textarea name="message" data-cf-field="message" rows="4" placeholder="Erzähle uns kurz von deiner Vision..." required></textarea>
+
+        <!-- Lokales kryptografisches Sicherheitsfeld (Proof-of-Work, 100 % DSGVO-konform) -->
+        <div class="cf-captcha-box" data-cf-captcha="1">
+            <button type="button" id="<?php echo $captchaId; ?>" class="cf-captcha-trigger" aria-pressed="false">
+                <span class="cf-captcha-indicator" aria-hidden="true">
+                    <svg class="cf-captcha-check" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="20 6 9 17 4 12"></polyline>
+                    </svg>
+                    <span class="cf-captcha-spinner"></span>
+                </span>
+                <span class="cf-captcha-label">Ich bin kein Roboter</span>
+            </button>
+            <span class="cf-captcha-badge" title="Lokaler kryptografischer Spam-Schutz ohne Drittanbieter">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                </svg>
+                <span>Lokal geschützt</span>
+            </span>
+        </div>
 
         <div class="privacy-wrapper">
-            <input type="checkbox" id="<?php echo $privacyId; ?>" data-cf-field="privacy" required>
+            <input type="checkbox" id="<?php echo $privacyId; ?>" name="privacy" value="1" data-cf-field="privacy" required>
             <label for="<?php echo $privacyId; ?>">Ich stimme der Datenverarbeitung gemäß der <a href="<?php echo htmlspecialchars($privacyHref, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener noreferrer">Datenschutzerklärung</a> zu.</label>
         </div>
 
+        <div class="cf-error-message" role="alert" style="display: none;"></div>
+
         <div class="button-group">
-            <button type="submit" class="btn">Anfrage senden</button>
+            <button type="submit" class="btn cf-submit-btn">Anfrage senden</button>
             <a href="https://calendar.app.google/9WKEB1dGEfzeYQnq8" target="_blank" rel="noopener noreferrer" class="btn btn-outline">Direkt Termin buchen</a>
         </div>
     </form>

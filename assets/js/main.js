@@ -1328,8 +1328,94 @@ apertureLinks.forEach(link => {
     });
 });
 
-// === Eigene Fehlermeldungen & Kontaktformular-Logik (unterstützt beliebig viele Instanzen pro Seite / Modal) ===
+// === Eigene Fehlermeldungen & Kontaktformular-Logik (Server-Relay + lokaler Proof-of-Work-Spam-Schutz) ===
 (function initAllContactForms() {
+    // Reiner JS-SHA-256-Fallback für HTTP-Staging-Umgebungen ohne window.crypto.subtle
+    function sha256PureJs(ascii) {
+        const rightRotate = (value, amount) => (value >>> amount) | (value << (32 - amount));
+        const mathPow = Math.pow;
+        const maxWord = mathPow(2, 32);
+        let result = '';
+        const words = [];
+        const asciiBitLength = ascii.length * 8;
+        const hash = [];
+        const k = [];
+        let primeCounter = 0;
+        const isComposite = {};
+        for (let candidate = 2; primeCounter < 64; candidate++) {
+            if (!isComposite[candidate]) {
+                for (let i = 0; i < 313; i += candidate) isComposite[i] = candidate;
+                hash[primeCounter] = (mathPow(candidate, 0.5) * maxWord) | 0;
+                k[primeCounter++] = (mathPow(candidate, 1 / 3) * maxWord) | 0;
+            }
+        }
+        ascii += '\x80';
+        while ((ascii.length % 64) - 56) ascii += '\x00';
+        for (let i = 0; i < ascii.length; i++) {
+            const j = ascii.charCodeAt(i);
+            words[i >> 2] |= j << (((3 - i) % 4) * 8);
+        }
+        words[words.length] = (asciiBitLength / maxWord) | 0;
+        words[words.length] = asciiBitLength;
+        for (let j = 0; j < words.length;) {
+            const w = words.slice(j, (j += 16));
+            const oldHash = hash.slice(0);
+            for (let i = 0; i < 64; i++) {
+                const w15 = w[i - 15], w2 = w[i - 2];
+                const a = hash[0], e = hash[4];
+                const temp1 = hash[7]
+                    + (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25))
+                    + ((e & hash[5]) ^ (~e & hash[6]))
+                    + k[i]
+                    + (w[i] = i < 16 ? w[i] : (
+                        w[i - 16]
+                        + (rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3))
+                        + w[i - 7]
+                        + (rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10))
+                    ) | 0);
+                const temp2 = (rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22))
+                    + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+                hash.unshift((temp1 + temp2) | 0);
+                hash[4] = (hash[4] + temp1) | 0;
+                hash.pop();
+            }
+            for (let i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;
+        }
+        for (let i = 0; i < 8; i++) {
+            for (let j = 3; j + 1; j--) {
+                const b = (hash[i] >> (j * 8)) & 255;
+                result += (b < 16 ? '0' : '') + b.toString(16);
+            }
+        }
+        return result;
+    }
+
+    async function sha256Hex(text) {
+        if (window.crypto && window.crypto.subtle && typeof TextEncoder !== 'undefined') {
+            const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+            return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+        }
+        return sha256PureJs(text);
+    }
+
+    async function solvePowChallenge(ch) {
+        const salt = String(ch.salt || '');
+        const target = String(ch.challenge || '');
+        const maxNum = Number(ch.max_number) || 75000;
+        const chunkSize = (window.crypto && window.crypto.subtle) ? 800 : 1200;
+
+        for (let n = 0; n <= maxNum; n++) {
+            const digest = await sha256Hex(`${salt}:${n}`);
+            if (digest === target) {
+                return n;
+            }
+            if (n > 0 && n % chunkSize === 0) {
+                await new Promise((r) => setTimeout(r, 0));
+            }
+        }
+        return -1;
+    }
+
     const customErrorMessages = {
         salutation: 'Bitte wähle eine Anrede aus.',
         name: 'Bitte verrate uns deinen Namen.',
@@ -1348,9 +1434,82 @@ apertureLinks.forEach(link => {
         container.dataset.cfBound = '1';
 
         const formEl = container.querySelector('form.contact-form');
-        const hiddenIframe = container.querySelector('iframe.cf-hidden-iframe') || document.getElementById('hidden_iframe');
         const successMessage = container.querySelector('.cf-success-message') || document.getElementById('successMessage');
+        const errorBox = container.querySelector('.cf-error-message');
+        const captchaBox = container.querySelector('.cf-captcha-box');
+        const captchaTrigger = container.querySelector('.cf-captcha-trigger');
+        const captchaLabel = container.querySelector('.cf-captcha-label');
+        const powInput = container.querySelector('.cf-pow-payload');
+        const submitBtn = container.querySelector('.cf-submit-btn') || formEl?.querySelector('button[type="submit"]');
         if (!formEl) return;
+
+        const endpointUrl = formEl.getAttribute('action') || '/contact_submit.php';
+        let captchaState = 'idle'; // idle | solving | verified
+        let isSubmitting = false;
+
+        const showFormError = (msg) => {
+            if (!errorBox) return;
+            errorBox.textContent = msg;
+            errorBox.style.display = 'block';
+        };
+        const clearFormError = () => {
+            if (!errorBox) return;
+            errorBox.textContent = '';
+            errorBox.style.display = 'none';
+        };
+        const resetCaptcha = () => {
+            captchaState = 'idle';
+            if (powInput) powInput.value = '';
+            if (captchaBox) captchaBox.classList.remove('is-solving', 'is-verified', 'is-error');
+            if (captchaTrigger) captchaTrigger.setAttribute('aria-pressed', 'false');
+            if (captchaLabel) captchaLabel.textContent = 'Ich bin kein Roboter';
+        };
+
+        if (captchaTrigger && captchaBox && powInput) {
+            captchaTrigger.addEventListener('click', async () => {
+                if (captchaState === 'solving' || captchaState === 'verified') return;
+                clearFormError();
+                captchaState = 'solving';
+                captchaBox.classList.remove('is-error', 'is-verified');
+                captchaBox.classList.add('is-solving');
+                if (captchaLabel) captchaLabel.textContent = 'Sicherheitsprüfung läuft…';
+
+                try {
+                    const sep = endpointUrl.includes('?') ? '&' : '?';
+                    const resp = await fetch(`${endpointUrl}${sep}action=challenge`, {
+                        method: 'GET',
+                        headers: { Accept: 'application/json' },
+                        cache: 'no-store'
+                    });
+                    const ch = await resp.json();
+                    if (!resp.ok || !ch || !ch.success) {
+                        throw new Error('Challenge konnte nicht geladen werden.');
+                    }
+                    const solution = await solvePowChallenge(ch);
+                    if (solution < 0) {
+                        throw new Error('Sicherheitsprüfung konnte nicht abgeschlossen werden.');
+                    }
+
+                    powInput.value = JSON.stringify({
+                        salt: ch.salt,
+                        challenge: ch.challenge,
+                        ts: ch.ts,
+                        exp: ch.exp,
+                        sig: ch.sig,
+                        solution
+                    });
+                    captchaState = 'verified';
+                    captchaBox.classList.remove('is-solving', 'is-error');
+                    captchaBox.classList.add('is-verified');
+                    captchaTrigger.setAttribute('aria-pressed', 'true');
+                    if (captchaLabel) captchaLabel.textContent = 'Verifiziert';
+                } catch (err) {
+                    resetCaptcha();
+                    captchaBox.classList.add('is-error');
+                    showFormError('Die Sicherheitsprüfung konnte nicht geladen werden. Bitte versuche es erneut.');
+                }
+            });
+        }
 
         formEl.querySelectorAll('[required]').forEach((elem) => {
             elem.addEventListener('invalid', function () {
@@ -1371,24 +1530,74 @@ apertureLinks.forEach(link => {
             const clearErr = function () {
                 this.setCustomValidity('');
                 this.classList.remove('field-error');
+                clearFormError();
             };
             elem.addEventListener('input', clearErr);
             elem.addEventListener('change', clearErr);
         });
 
-        if (hiddenIframe && successMessage) {
-            let formSubmitted = false;
-            formEl.addEventListener('submit', () => {
-                formSubmitted = true;
-            });
-            hiddenIframe.addEventListener('load', () => {
-                if (formSubmitted) {
-                    formEl.style.display = 'none';
-                    successMessage.style.display = 'block';
-                    formSubmitted = false;
+        formEl.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (isSubmitting) return;
+            clearFormError();
+
+            // Alle vorherigen Custom-Validity-Nachrichten vor erneuter Prüfung zurücksetzen
+            formEl.querySelectorAll('[required]').forEach((el) => el.setCustomValidity(''));
+            if (!formEl.reportValidity()) {
+                return;
+            }
+
+            if (powInput && !powInput.value) {
+                if (captchaBox) captchaBox.classList.add('is-error');
+                showFormError('Bitte bestätige zuerst das Sicherheitsfeld („Ich bin kein Roboter“).');
+                return;
+            }
+
+            isSubmitting = true;
+            const origBtnText = submitBtn ? submitBtn.textContent : '';
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Wird gesendet…';
+            }
+
+            try {
+                const resp = await fetch(endpointUrl, {
+                    method: 'POST',
+                    body: new FormData(formEl),
+                    headers: { Accept: 'application/json' }
+                });
+                let result = null;
+                try {
+                    result = await resp.json();
+                } catch (_) {
+                    result = null;
                 }
-            });
-        }
+
+                if (resp.ok && result && result.success) {
+                    formEl.style.display = 'none';
+                    if (successMessage) successMessage.style.display = 'block';
+                    if (typeof window.__frUpdateSmartSnap === 'function') {
+                        window.__frUpdateSmartSnap();
+                    }
+                    return;
+                }
+
+                const errMsg = (result && result.message)
+                    ? result.message
+                    : 'Die Anfrage konnte momentan nicht gesendet werden. Bitte versuche es erneut.';
+                showFormError(errMsg);
+                resetCaptcha();
+            } catch (err) {
+                showFormError('Netzwerkfehler beim Senden. Bitte prüfe deine Verbindung und versuche es erneut.');
+                resetCaptcha();
+            } finally {
+                isSubmitting = false;
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = origBtnText || 'Anfrage senden';
+                }
+            }
+        });
     });
 })();
 
