@@ -1798,9 +1798,47 @@ body.fr-cinema-open .admin-live-edit-btn {
 
 .page-home .cms-page-content > section.is-fullscreen,
 .page-home .cms-page-content > section:first-of-type,
+.page-home .cms-page-content > section.is-tall-section,
 .page-home .cms-page-content > .query-loop-wrapper > section.is-fullscreen,
-.page-home .cms-page-content > .query-loop-wrapper:first-child > section:first-of-type {
+.page-home .cms-page-content > .query-loop-wrapper:first-child > section:first-of-type,
+.page-home .cms-page-content > .query-loop-wrapper > section.is-tall-section {
   scroll-snap-align: start;
+}
+
+/* Intelligentes Snapping: hohe Sections wachsen sauber mit & erlauben freies Scrollen im Inneren */
+.page-home .cms-page-content > section.is-tall-section,
+.page-home .cms-page-content > .query-loop-wrapper > section.is-tall-section {
+  height: auto;
+  scroll-snap-stop: normal;
+}
+
+.scroll-container.is-free-scrolling-section {
+  scroll-snap-type: none !important;
+}
+
+.cms-tall-snap-end {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  pointer-events: none;
+  scroll-snap-align: end;
+}
+
+/* Schutz vor Abschneiden hinter der fixen Navbar bei Fullscreen-/hohen Sections */
+.cms-page-content > section.is-fullscreen:not(:first-of-type),
+.cms-page-content > section.is-tall-section:not(:first-of-type),
+.navbar-always-visible .cms-page-content > section.is-tall-section {
+  padding-top: max(88px, 40px);
+}
+
+@media (max-width: 768px) {
+  .cms-page-content > section.is-fullscreen:not(:first-of-type),
+  .cms-page-content > section.is-tall-section:not(:first-of-type),
+  .navbar-always-visible .cms-page-content > section.is-tall-section {
+    padding-top: 78px;
+  }
 }
 
 /* === SCHRITT 4.6: CINEASTISCHE CMS-POPUPS / MODALS === */

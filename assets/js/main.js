@@ -170,7 +170,8 @@ document.querySelectorAll('.cms-scroll-indicator:not(.is-editor-preview)').forEa
         const idx = sections.indexOf(currentSec);
         const nextSec = (idx >= 0 && idx + 1 < sections.length) ? sections[idx + 1] : null;
         if (nextSec) {
-            nextSec.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            const useStart = nextSec.classList.contains('is-fullscreen') || nextSec.classList.contains('is-tall-section');
+            nextSec.scrollIntoView({ behavior: 'smooth', block: useStart ? 'start' : 'center' });
         }
     });
 });
@@ -1436,24 +1437,115 @@ window.addEventListener('load', () => {
 });
 checkIndicatorOverlap();
 
-// === Snapping Toggle Logik ===
+// === Snapping Toggle & Intelligentes Section-Snapping ===
 let isSnapActive = true; // Standardmäßig ist Snapping an
 
 function toggleSnap() {
-    const scrollContainer = document.getElementById('main-scroll');
+    const sc = document.getElementById('main-scroll');
     const toggleBtn = document.getElementById('snapToggle');
     
     // Sicherheits-Check
-    if(!scrollContainer || !toggleBtn) return;
+    if (!sc || !toggleBtn) return;
 
     // Zustand umkehren
     isSnapActive = !isSnapActive;
     
-    if(isSnapActive) {
-        scrollContainer.style.scrollSnapType = 'y mandatory';
+    if (isSnapActive) {
+        sc.style.scrollSnapType = 'y mandatory';
         toggleBtn.innerText = '[ Snap: An ]';
+        if (typeof window.__frUpdateSmartSnap === 'function') {
+            window.__frUpdateSmartSnap();
+        }
     } else {
-        scrollContainer.style.scrollSnapType = 'none';
+        sc.classList.remove('is-free-scrolling-section');
+        sc.style.scrollSnapType = 'none';
         toggleBtn.innerText = '[ Snap: Aus ]';
     }
 }
+
+(function initSmartSectionSnapping() {
+    if (!document.body.classList.contains('page-home')) return;
+    const sc = document.getElementById('main-scroll');
+    if (!sc) return;
+
+    const getSections = () => Array.from(
+        sc.querySelectorAll('.cms-page-content > section, .cms-page-content > .query-loop-wrapper > section')
+    );
+
+    const getRelativeTop = (el) => {
+        const scRect = sc.getBoundingClientRect();
+        const elRect = el.getBoundingClientRect();
+        return elRect.top - scRect.top + sc.scrollTop;
+    };
+
+    const refreshTallSections = () => {
+        const viewH = sc.clientHeight;
+        if (viewH <= 0) return;
+
+        getSections().forEach((sec) => {
+            const isTall = sec.offsetHeight > viewH + 8;
+            sec.classList.toggle('is-tall-section', isTall);
+
+            let endAnchor = sec.querySelector(':scope > .cms-tall-snap-end');
+            if (isTall && !endAnchor) {
+                endAnchor = document.createElement('span');
+                endAnchor.className = 'cms-tall-snap-end';
+                endAnchor.setAttribute('aria-hidden', 'true');
+                sec.appendChild(endAnchor);
+            } else if (!isTall && endAnchor) {
+                endAnchor.remove();
+            }
+        });
+    };
+
+    const updateFreeScrollState = () => {
+        if (!isSnapActive) {
+            sc.classList.remove('is-free-scrolling-section');
+            return;
+        }
+        const viewH = sc.clientHeight;
+        const scrollTop = sc.scrollTop;
+        const scrollBottom = scrollTop + viewH;
+        const EDGE = 2;
+
+        let strictlyInsideTall = false;
+        const tallSections = sc.querySelectorAll('.cms-page-content > section.is-tall-section, .cms-page-content > .query-loop-wrapper > section.is-tall-section');
+        for (let i = 0; i < tallSections.length; i++) {
+            const sec = tallSections[i];
+            const secTop = getRelativeTop(sec);
+            const secBottom = secTop + sec.offsetHeight;
+            if (scrollTop >= secTop + EDGE && scrollBottom <= secBottom - EDGE) {
+                strictlyInsideTall = true;
+                break;
+            }
+        }
+        sc.classList.toggle('is-free-scrolling-section', strictlyInsideTall);
+    };
+
+    window.__frUpdateSmartSnap = () => {
+        refreshTallSections();
+        updateFreeScrollState();
+    };
+
+    sc.addEventListener('scroll', updateFreeScrollState, { passive: true });
+    window.addEventListener('resize', () => {
+        refreshTallSections();
+        updateFreeScrollState();
+    });
+    window.addEventListener('load', () => {
+        refreshTallSections();
+        updateFreeScrollState();
+    });
+
+    if (typeof ResizeObserver === 'function') {
+        const ro = new ResizeObserver(() => {
+            refreshTallSections();
+            updateFreeScrollState();
+        });
+        const contentRoot = sc.querySelector('.cms-page-content');
+        if (contentRoot) ro.observe(contentRoot);
+    }
+
+    refreshTallSections();
+    updateFreeScrollState();
+})();
