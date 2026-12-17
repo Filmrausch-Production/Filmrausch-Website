@@ -816,7 +816,12 @@ function uploadSingleMediaXhr(file, keepOriginal, projectId, onProgress) {
       try {
         resolve(JSON.parse(xhr.responseText));
       } catch (err) {
-        resolve({ success: false, message: "Ungültige Server-Antwort." });
+        const statusInfo = xhr.status ? `HTTP ${xhr.status}` : "unbekannter Status";
+        if (xhr.status === 413) {
+          resolve({ success: false, message: `Datei ist zu groß für das Server-Limit (${statusInfo}).` });
+        } else {
+          resolve({ success: false, message: `Ungültige Server-Antwort (${statusInfo}).` });
+        }
       }
     };
     xhr.onerror = () => resolve({ success: false, message: "Netzwerkfehler beim Upload." });
@@ -871,7 +876,15 @@ async function processMediaFileList(fileList) {
   }
 
   if (errors.length > 0) {
-    alert("Hinweis beim Upload:\n" + errors.join("\n"));
+    if (window.FilmrauschGuard && typeof window.FilmrauschGuard.showNotice === "function") {
+      window.FilmrauschGuard.showNotice({
+        title: "Hinweis beim Upload",
+        message: errors.join("\n"),
+        buttonLabel: "Verstanden",
+      });
+    } else {
+      alert("Hinweis beim Upload:\n" + errors.join("\n"));
+    }
   }
 
   await loadMedia();
@@ -1745,6 +1758,7 @@ async function toggleProjectStatus(id, field, element) {
       stayBtn.innerText = options.cancelLabel || "Hier bleiben";
     }
     if (discardBtn) {
+      discardBtn.style.display = options.hideDiscard ? "none" : "inline-flex";
       discardBtn.innerText = options.discardLabel || "Verwerfen";
     }
     if (saveBtn) {
@@ -1797,6 +1811,17 @@ async function toggleProjectStatus(id, field, element) {
         cancelLabel: opts.cancelLabel || "Abbrechen",
         discardLabel: opts.confirmLabel || "Löschen",
         onDiscard: opts.onConfirm || null,
+        onSave: null,
+      });
+    },
+    showNotice(options) {
+      const opts = options || {};
+      openUnsavedModal({
+        title: opts.title || "Hinweis",
+        message: opts.message || "",
+        cancelLabel: opts.buttonLabel || "OK",
+        hideDiscard: true,
+        onDiscard: null,
         onSave: null,
       });
     },

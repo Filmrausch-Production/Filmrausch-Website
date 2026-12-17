@@ -1,18 +1,78 @@
 <?php
 // admin/api_media.php – Enterprise Medien-API (Bilder, Videos MP4/WebM, SVG, GD-Optimierung, Projektbezug & Verwendungs-Check)
+ob_start();
 require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/auth.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
-/** @var PDO|null $pdo */
-$pdo = $pdo ?? null;
-if (!($pdo instanceof PDO)) {
-    echo json_encode(['success' => false, 'message' => 'Datenbankverbindung nicht verfügbar.']);
+$GLOBALS['fr_media_json_sent'] = false;
+
+function respondMediaJson(array $payload, int $statusCode = 200): void
+{
+    $GLOBALS['fr_media_json_sent'] = true;
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
+    if (!headers_sent()) {
+        http_response_code($statusCode);
+        header('Content-Type: application/json; charset=utf-8');
+    }
+    echo json_encode($payload, JSON_UNESCAPED_UNICODE);
     exit;
 }
 
+register_shutdown_function(function (): void {
+    if (!empty($GLOBALS['fr_media_json_sent'])) {
+        return;
+    }
+    $err = error_get_last();
+    if ($err && in_array($err['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR], true)) {
+        while (ob_get_level() > 0) {
+            @ob_end_clean();
+        }
+        if (!headers_sent()) {
+            http_response_code(500);
+            header('Content-Type: application/json; charset=utf-8');
+        }
+        $msg = 'Server-Fehler beim Verarbeiten der Datei.';
+        if (stripos((string)$err['message'], 'memory') !== false) {
+            $msg = 'Bild ist für die automatische Server-Optimierung zu groß (Arbeitsspeicher-Limit). Aktiviere „Original behalten“ oder verkleinere das Bild vorher.';
+        }
+        echo json_encode(['success' => false, 'message' => $msg], JSON_UNESCAPED_UNICODE);
+    }
+});
+
+/** @var PDO|null $pdo */
+$pdo = $pdo ?? null;
+if (!($pdo instanceof PDO)) {
+    respondMediaJson(['success' => false, 'message' => 'Datenbankverbindung nicht verfügbar.'], 500);
+}
+
 $action = $_REQUEST['action'] ?? '';
+
+/**
+ * Konvertiert PHP-Byte-Angaben wie "128M" oder "512K" in Bytes (-1 bei unbegrenzt).
+ */
+function parsePhpMemoryBytes(string $val): int
+{
+    $val = trim($val);
+    if ($val === '' || $val === '-1') {
+        return -1;
+    }
+    $unit = strtolower(substr($val, -1));
+    $num  = (float)$val;
+    if ($unit === 'g') {
+        return (int)($num * 1024 * 1024 * 1024);
+    }
+    if ($unit === 'm') {
+        return (int)($num * 1024 * 1024);
+    }
+    if ($unit === 'k') {
+        return (int)($num * 1024);
+    }
+    return (int)$num;
+}
 
 /**
  * Erkennt den echten MIME-Typ einer hochgeladenen Datei über finfo, getimagesize und Magic-Bytes.
@@ -86,6 +146,23 @@ function optimizeUploadedImage(string $destPath, string $mime, int $maxDim = 256
         return false;
     }
 
+    // Speicher-Schutz: Verhindert PHP-OOM-Fatal-Errors bei sehr hochauflösenden PNGs/JPGs (z. B. 128M Limit auf KonsoleH)
+    $memLimit = parsePhpMemoryBytes((string)ini_get('memory_limit'));
+    if ($memLimit > 0) {
+        $previewW = $origW;
+        $previewH = $origH;
+        if ($origW > $maxDim || $origH > $maxDim) {
+            $previewScale = min($maxDim / $origW, $maxDim / $origH);
+            $previewW     = max(1, (int)round($origW * $previewScale));
+            $previewH     = max(1, (int)round($origH * $previewScale));
+        }
+        $estimatedBytes = (int)(($origW * $origH * 5) + ($previewW * $previewH * 5) + (20 * 1024 * 1024));
+        $availableBytes = $memLimit - memory_get_usage(true);
+        if ($estimatedBytes >= $availableBytes) {
+            return false;
+        }
+    }
+
     $srcImg = null;
     if ($mime === 'image/jpeg' && function_exists('imagecreatefromjpeg')) {
         $srcImg = @imagecreatefromjpeg($destPath);
@@ -142,8 +219,11 @@ function optimizeUploadedImage(string $destPath, string $mime, int $maxDim = 256
         $saved = @imagewebp($dstImg, $tmpOut, 84);
     }
 
-    imagedestroy($srcImg);
-    imagedestroy($dstImg);
+    if (PHP_VERSION_ID < 80500 && function_exists('imagedestroy')) {
+        @imagedestroy($srcImg);
+        @imagedestroy($dstImg);
+    }
+    unset($srcImg, $dstImg);
 
     if ($saved && is_file($tmpOut)) {
         $newSize = (int)(@filesize($tmpOut) ?: 0);
@@ -259,14 +339,16 @@ if ($action === 'upload' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $filename     = $cleanName . '_' . date('Ymd-His') . '_' . substr(bin2hex(random_bytes(3)), 0, 6) . '.' . $ext;
 
     $uploadDir = __DIR__ . '/../uploads/media/';
-    if (!is_dir($uploadDir)) {
-        mkdir($uploadDir, 0755, true);
+    if (!is_dir($uploadDir) && !@mkdir($uploadDir, 0755, true)) {
+        respondMediaJson(['success' => false, 'message' => 'Upload-Ordner uploads/media/ konnte nicht erstellt werden (Schreibrechte prüfen).'], 500);
+    }
+    if (!is_writable($uploadDir)) {
+        respondMediaJson(['success' => false, 'message' => 'Upload-Ordner uploads/media/ ist nicht beschreibbar (Schreibrechte prüfen).'], 500);
     }
     $destPath = $uploadDir . $filename;
 
     if (!move_uploaded_file($file['tmp_name'], $destPath)) {
-        echo json_encode(['success' => false, 'message' => 'Dateisystem-Fehler beim Speichern.']);
-        exit;
+        respondMediaJson(['success' => false, 'message' => 'Dateisystem-Fehler beim Speichern der hochgeladenen Datei.'], 500);
     }
 
     $optimized    = false;
@@ -294,13 +376,19 @@ if ($action === 'upload' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         ? (int)$_POST['project_id']
         : null;
 
-    $stmt = $pdo->prepare("
-        INSERT INTO media (filename, media_type, mime_type, file_size, width, height, alt_text, comment, tags, project_id)
-        VALUES (?, ?, ?, ?, ?, ?, '', '', '', ?)
-    ");
-    $stmt->execute([$filename, $mediaType, $detectedMime, $fileSize, $width, $height, $projectId]);
+    try {
+        $stmt = $pdo->prepare("
+            INSERT INTO media (filename, media_type, mime_type, file_size, width, height, alt_text, comment, tags, project_id)
+            VALUES (?, ?, ?, ?, ?, ?, '', '', '', ?)
+        ");
+        $stmt->execute([$filename, $mediaType, $detectedMime, $fileSize, $width, $height, $projectId]);
+    } catch (\Throwable $e) {
+        @unlink($destPath);
+        error_log('api_media.php upload DB error: ' . $e->getMessage());
+        respondMediaJson(['success' => false, 'message' => 'Datenbankfehler beim Speichern der Mediendaten.'], 500);
+    }
 
-    echo json_encode([
+    respondMediaJson([
         'success'    => true,
         'media_id'   => (int)$pdo->lastInsertId(),
         'filename'   => $filename,
@@ -309,8 +397,7 @@ if ($action === 'upload' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         'width'      => $width,
         'height'     => $height,
         'optimized'  => $optimized,
-    ], JSON_UNESCAPED_UNICODE);
-    exit;
+    ]);
 }
 
 // === 2. MEDIEN & PROJEKT-LISTE ABRUFEN ===
