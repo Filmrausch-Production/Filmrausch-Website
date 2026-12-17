@@ -127,6 +127,31 @@ if (!empty($_COOKIE['FR_ADMIN_SESS'])) {
     <link rel="stylesheet" href="<?php echo htmlspecialchars(asset_url('assets/css/variables.css', $base_path), ENT_QUOTES, 'UTF-8'); ?>">
     <link rel="stylesheet" href="<?php echo htmlspecialchars(asset_url('assets/css/style.css', $base_path), ENT_QUOTES, 'UTF-8'); ?>">
     <link rel="stylesheet" href="<?php echo htmlspecialchars(asset_url('assets/css/responsive.css', $base_path), ENT_QUOTES, 'UTF-8'); ?>">
+    <?php if (!empty($is_home) && $siteOrigin !== ''):
+        $jsonLd = [
+            '@context'    => 'https://schema.org',
+            '@type'       => ['Organization', 'LocalBusiness'],
+            'name'        => 'Filmrausch Production',
+            'url'         => $siteOrigin . '/',
+            'logo'        => $siteOrigin . '/assets/img/system/Filmrausch%20Icon%20Gold%20Transparent.svg',
+            'email'       => 'anfrage@filmrausch-production.com',
+            'description' => $metaDescription,
+            'address'     => [
+                '@type'           => 'PostalAddress',
+                'addressLocality' => 'Rostock',
+                'addressRegion'   => 'Mecklenburg-Vorpommern',
+                'addressCountry'  => 'DE',
+            ],
+            'areaServed'  => ['Rostock', 'Mecklenburg-Vorpommern', 'Deutschland'],
+            'sameAs'      => [
+                'https://instagram.com/filmrausch_production',
+                'https://youtube.com/@filmrauschproduction',
+                'https://vimeo.com/user255892985',
+            ],
+        ];
+    ?>
+    <script type="application/ld+json"><?php echo json_encode($jsonLd, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?></script>
+    <?php endif; ?>
 </head>
 
 <?php

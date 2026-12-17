@@ -1,0 +1,6 @@
+User-agent: *
+Disallow: /admin/
+Disallow: /includes/
+Disallow: /contact_submit.php
+
+Sitemap: https://www.filmrausch-production.com/sitemap.xml

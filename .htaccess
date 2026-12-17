@@ -10,6 +10,9 @@ Options -Indexes
     RewriteRule (^|/)\. - [F,L]
     RewriteRule ^(includes|admin/includes)/ - [F,L]
 
+    # Dynamische XML-Sitemap unter /sitemap.xml ausliefern
+    RewriteRule ^sitemap\.xml$ sitemap.php [L]
+
     # Bestehende Dateien, Ordner sowie Backend-, Asset- und Upload-Pfade direkt ausliefern
     RewriteCond %{REQUEST_FILENAME} -f [OR]
     RewriteCond %{REQUEST_FILENAME} -d [OR]
