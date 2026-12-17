@@ -120,13 +120,13 @@ if (!empty($_COOKIE['FR_ADMIN_SESS'])) {
     <!-- Favicon -->
     <link rel="icon" href="<?php echo $base_path; ?>assets/img/system/Filmrausch Icon Rund.svg" type="image/svg+xml">
 
-    <!-- Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;700&family=Work+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+    <!-- Lokale Schriftarten (DSGVO-konform, kein externer Google-Abruf) -->
+    <link rel="stylesheet" href="<?php echo htmlspecialchars(asset_url('assets/css/fonts.css', $base_path), ENT_QUOTES, 'UTF-8'); ?>">
 
     <!-- CSS Stylesheets -->
-    <link rel="stylesheet" href="<?php echo $base_path; ?>assets/css/variables.css">
-    <link rel="stylesheet" href="<?php echo $base_path; ?>assets/css/style.css">
-    <link rel="stylesheet" href="<?php echo $base_path; ?>assets/css/responsive.css">
+    <link rel="stylesheet" href="<?php echo htmlspecialchars(asset_url('assets/css/variables.css', $base_path), ENT_QUOTES, 'UTF-8'); ?>">
+    <link rel="stylesheet" href="<?php echo htmlspecialchars(asset_url('assets/css/style.css', $base_path), ENT_QUOTES, 'UTF-8'); ?>">
+    <link rel="stylesheet" href="<?php echo htmlspecialchars(asset_url('assets/css/responsive.css', $base_path), ENT_QUOTES, 'UTF-8'); ?>">
 </head>
 
 <?php

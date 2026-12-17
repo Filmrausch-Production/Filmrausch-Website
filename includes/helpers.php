@@ -138,3 +138,15 @@ function sanitize_rich_text_html(?string $html): string
     $clean = (string)preg_replace('/\b(href|src)\s*=\s*(["\']?)\s*(?:javascript|vbscript|data):[^"\'>\s]*\2/i', '$1="#"', $clean);
     return $clean;
 }
+
+/**
+ * Liefert eine Asset-URL mit automatischem Cache-Busting (?v=<filemtime>),
+ * sodass Browser nach Updates sofort die neueste CSS/JS-Datei laden.
+ */
+function asset_url(string $relativePath, string $prefix = ''): string
+{
+    $cleanRel = ltrim(str_replace('\\', '/', $relativePath), '/');
+    $absPath  = dirname(__DIR__) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $cleanRel);
+    $ver      = is_file($absPath) ? (string)@filemtime($absPath) : '1';
+    return $prefix . $cleanRel . '?v=' . $ver;
+}

@@ -33,7 +33,7 @@
     <?php endif; ?>
 
     <!-- JavaScript Verknüpfung -->
-    <script src="<?php echo $base_path; ?>assets/js/main.js"></script>
-    <script src="<?php echo $base_path; ?>assets/js/loading.js"></script>
+    <script src="<?php echo htmlspecialchars(asset_url('assets/js/main.js', $base_path), ENT_QUOTES, 'UTF-8'); ?>"></script>
+    <script src="<?php echo htmlspecialchars(asset_url('assets/js/loading.js', $base_path), ENT_QUOTES, 'UTF-8'); ?>"></script>
 </body>
 </html>

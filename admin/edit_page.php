@@ -99,9 +99,9 @@ $start_preview     = !empty($_GET['preview']) ? 1 : 0;
 include 'includes/admin_header.php';
 ?>
 
-<link rel="stylesheet" href="../assets/css/style.css">
-<link rel="stylesheet" href="../assets/css/responsive.css">
-<link rel="stylesheet" href="../assets/css/pageBuilder.css">
+<link rel="stylesheet" href="<?php echo htmlspecialchars(asset_url('assets/css/style.css', '../'), ENT_QUOTES, 'UTF-8'); ?>">
+<link rel="stylesheet" href="<?php echo htmlspecialchars(asset_url('assets/css/responsive.css', '../'), ENT_QUOTES, 'UTF-8'); ?>">
+<link rel="stylesheet" href="<?php echo htmlspecialchars(asset_url('assets/css/pageBuilder.css', '../'), ENT_QUOTES, 'UTF-8'); ?>">
 
 <link href="https://cdn.quilljs.com/1.3.6/quill.snow.css" rel="stylesheet">
 <script src="https://cdn.quilljs.com/1.3.6/quill.min.js"></script>
@@ -295,7 +295,7 @@ include 'includes/admin_header.php';
     const PAGE_ID = <?php echo (int)$page_id; ?>;
     const START_IN_LIVE_PREVIEW = <?php echo $start_preview; ?>;
 </script>
-<script src="../assets/js/pages.js"></script>
-<script src="../assets/js/pageBuilder.js"></script>
+<script src="<?php echo htmlspecialchars(asset_url('assets/js/pages.js', '../'), ENT_QUOTES, 'UTF-8'); ?>"></script>
+<script src="<?php echo htmlspecialchars(asset_url('assets/js/pageBuilder.js', '../'), ENT_QUOTES, 'UTF-8'); ?>"></script>
 
 <?php include 'includes/admin_footer.php'; ?>

@@ -43,6 +43,7 @@ Options -Indexes
     ExpiresByType image/svg+xml "access plus 6 months"
     ExpiresByType video/mp4 "access plus 6 months"
     ExpiresByType video/webm "access plus 6 months"
+    ExpiresByType font/woff2 "access plus 1 year"
     ExpiresByType text/css "access plus 1 week"
     ExpiresByType application/javascript "access plus 1 week"
     ExpiresByType text/javascript "access plus 1 week"

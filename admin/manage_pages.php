@@ -336,5 +336,5 @@ include 'includes/admin_header.php';
 </div>
 
 <?php include 'includes/page_settings_modal.php'; ?>
-<script src="../assets/js/pages.js"></script>
+<script src="<?php echo htmlspecialchars(asset_url('assets/js/pages.js', '../'), ENT_QUOTES, 'UTF-8'); ?>"></script>
 <?php include 'includes/admin_footer.php'; ?>
