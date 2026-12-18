@@ -704,14 +704,14 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
         // ATOME (Inhalts-Blöcke)
         // ==========================================
         case 'headline':
-            $level = 2;
+            $level = 1;
             if (isset($content['level']) && is_numeric($content['level'])) {
                 $level = (int)$content['level'];
             } elseif (!empty($content['tag']) && preg_match('/^h([1-6])$/i', trim((string)$content['tag']), $tm)) {
                 $level = (int)$tm[1];
             }
             if ($level < 1 || $level > 6) {
-                $level = 2;
+                $level = 1;
             }
             $text = htmlspecialchars((string)($content['text'] ?? ''), ENT_QUOTES, 'UTF-8');
             if ($text !== '') {

@@ -680,7 +680,7 @@ function createNewBlock(
   const blockType = schema.type || "text";
   const isContainer = CONTAINER_TYPES.includes(blockType);
   const initialClasses = getDefaultClasses(schema);
-  let initialContent = {};
+  let initialContent = getDefaultContent(schema);
   if (blockType === "queryLoop") {
     initialContent.query_config = createDefaultQueryConfig(null, true);
   } else if (blockType === "carousel") {
@@ -777,6 +777,30 @@ function createNewBlock(
     }
   }
   openBlockEditor(blockId);
+}
+
+function getDefaultContent(schema) {
+  const defaults = {};
+  if (schema && schema.content) {
+    for (const key in schema.content) {
+      const fieldConfig = schema.content[key];
+      if (
+        fieldConfig &&
+        typeof fieldConfig === "object" &&
+        fieldConfig.type === "select" &&
+        fieldConfig.options
+      ) {
+        const optKeys = Object.keys(fieldConfig.options);
+        if (optKeys.length > 0) {
+          defaults[key] =
+            fieldConfig.default !== undefined
+              ? String(fieldConfig.default)
+              : optKeys[0];
+        }
+      }
+    }
+  }
+  return defaults;
 }
 
 function getDefaultClasses(schema) {
@@ -1647,6 +1671,9 @@ function autoSaveBlockData(blockId) {
       }
     }
   }
+  if (data.type === "headline" && data.content.level && "tag" in data.content) {
+    delete data.content.tag;
+  }
 
   data.classes = [];
   if (data.schema.styles) {
@@ -1905,16 +1932,30 @@ function openBlockEditor(blockId, bypassPresetCheck = false) {
             `;
             break;
           }
-          case "select":
+          case "select": {
+            let effectiveVal = val;
+            if (
+              (effectiveVal === undefined || effectiveVal === null || effectiveVal === "") &&
+              data.type === "headline" &&
+              key === "level" &&
+              data.content &&
+              typeof data.content.tag === "string"
+            ) {
+              const tagMatch = data.content.tag.trim().match(/^h([1-6])$/i);
+              if (tagMatch) {
+                effectiveVal = tagMatch[1];
+              }
+            }
             formFields += `<select id="input_content_${key}" class="admin-input" onchange="autoSaveBlockData('${blockId}')">`;
             for (const [optVal, optLabel] of Object.entries(
               typeDef.options || {},
             )) {
-              const isSelected = String(val) === String(optVal) ? "selected" : "";
+              const isSelected = String(effectiveVal) === String(optVal) ? "selected" : "";
               formFields += `<option value="${escapeHtml(optVal)}" ${isSelected}>${escapeHtml(optLabel)}</option>`;
             }
             formFields += `</select>`;
             break;
+          }
           case "wysiwyg":
             formFields += `
               <div style="margin-bottom: 20px;">
