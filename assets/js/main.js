@@ -31,18 +31,13 @@ window.addEventListener('load', () => {
         const introMask = document.getElementById('intro-mask');
         if(introMask) introMask.classList.add('fade');
         
-        // Prüfen, ob die URL einen Section-Anker (#...) enthält und sanft dorthin scrollen
+        // Universeller Deep-Link-Resolver (PopUps, Filter-Links, Sections & beliebige Blöcke)
         if (window.location.hash && window.location.hash.length > 1) {
-            const hashId = window.location.hash.slice(1);
-            const hashTarget = document.getElementById(hashId)
-                || ((hashId === 'frame-5' || hashId === 'kontakt')
-                    ? (document.querySelector('.cms-page-content section:has(.contact-form)') || document.querySelector('.contact-form'))
-                    : null);
-            if (hashTarget) {
-                setTimeout(() => {
-                    hashTarget.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                }, 300);
-            }
+            setTimeout(() => {
+                if (typeof window.resolveFilmrauschDeepLink === 'function') {
+                    window.resolveFilmrauschDeepLink();
+                }
+            }, 250);
         }
     }, 800);
 });
@@ -614,7 +609,80 @@ function closeCmsPopupElement(overlayEl) {
             frame.setAttribute('src', src);
         }
     });
+
+    // URL-Hash sauber zurücksetzen, falls das geschlossene PopUp gerade als Deep-Link in der URL stand
+    const closedId = overlayEl.getAttribute('data-popup-id') || '';
+    if (closedId && window.location.hash === '#' + encodeURIComponent(closedId) && window.self === window.top) {
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
 }
+
+function openCmsPopupById(targetId, syncHash = true) {
+    if (!targetId) return false;
+    const popupEl = document.querySelector(`.cms-popup-overlay[data-popup-id="${CSS.escape(targetId)}"]`);
+    if (!popupEl) return false;
+    popupEl.classList.add('is-open');
+    popupEl.setAttribute('aria-hidden', 'false');
+    if (syncHash && window.self === window.top) {
+        history.replaceState(null, '', '#' + encodeURIComponent(targetId));
+    }
+    return true;
+}
+
+window.resolveFilmrauschDeepLink = function resolveFilmrauschDeepLink() {
+    if (!window.location.hash || window.location.hash.length <= 1) return;
+    let rawHash = window.location.hash.slice(1);
+    try {
+        rawHash = decodeURIComponent(rawHash);
+    } catch (_) {}
+    rawHash = rawHash.trim();
+    if (!rawHash) return;
+
+    // 1. Query-Loop Filter-Deep-Link (z. B. #filter=Dokumentarfilm)
+    if (rawHash.toLowerCase().startsWith('filter=')) {
+        const filterVal = rawHash.slice(7).trim().toLowerCase();
+        if (filterVal) {
+            const buttons = Array.from(document.querySelectorAll('.cms-filter-btn'));
+            const matchBtn = buttons.find((b) => {
+                const dv = (b.getAttribute('data-filter-value') || '').trim().toLowerCase();
+                const txt = (b.textContent || '').trim().toLowerCase();
+                return dv === filterVal || txt === filterVal;
+            });
+            if (matchBtn) {
+                matchBtn.click();
+                const loopWrap = matchBtn.closest('.query-loop-wrapper') || matchBtn;
+                loopWrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                return;
+            }
+        }
+    }
+
+    // 2. PopUp Deep-Link (z. B. #projekt-12 oder #mein-popup)
+    if (openCmsPopupById(rawHash, false)) {
+        return;
+    }
+
+    // 3. Beliebige Section oder Block mit ID (#kontakt, #showreel, #mein-anker, ...)
+    const targetEl = document.getElementById(rawHash)
+        || ((rawHash === 'frame-5' || rawHash === 'kontakt')
+            ? (document.querySelector('.cms-page-content section:has(.contact-form)') || document.querySelector('.contact-form'))
+            : null);
+
+    if (targetEl) {
+        const parentPopup = targetEl.closest('.cms-popup-overlay');
+        if (parentPopup && !parentPopup.classList.contains('is-open')) {
+            parentPopup.classList.add('is-open');
+            parentPopup.setAttribute('aria-hidden', 'false');
+        }
+        const useStart = targetEl.tagName === 'SECTION'
+            && (targetEl.classList.contains('is-fullscreen') || targetEl.classList.contains('is-tall-section'));
+        targetEl.scrollIntoView({ behavior: 'smooth', block: useStart ? 'start' : 'center' });
+    }
+};
+
+window.addEventListener('hashchange', () => {
+    window.resolveFilmrauschDeepLink();
+});
 
 function initCmsPopups() {
     document.addEventListener('click', (e) => {
@@ -628,11 +696,7 @@ function initCmsPopups() {
             e.stopPropagation();
             const targetId = openTrigger.getAttribute('data-popup-open') || '';
             if (!targetId) return;
-            const popupEl = document.querySelector(`.cms-popup-overlay[data-popup-id="${CSS.escape(targetId)}"]`);
-            if (popupEl) {
-                popupEl.classList.add('is-open');
-                popupEl.setAttribute('aria-hidden', 'false');
-            }
+            openCmsPopupById(targetId, true);
             return;
         }
 

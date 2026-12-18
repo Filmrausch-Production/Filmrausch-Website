@@ -1209,5 +1209,14 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
             break;
     }
 
+    // Universelle Deep-Link-ID für beliebige Bausteine (Sections nutzen anchor_id, PopUps nutzen popup_id)
+    if ($type !== 'section' && $type !== 'popup' && !empty($content['deeplink_id']) && trim($html) !== '') {
+        $rawDl = trim((string)$content['deeplink_id']);
+        $cleanDl = trim((string)preg_replace('/[^a-zA-Z0-9_-]/', '-', $rawDl), '-');
+        if ($cleanDl !== '' && !preg_match('/^\s*<[a-zA-Z][a-zA-Z0-9_-]*[^>]*\bid\s*=/i', $html)) {
+            $html = injectDataAttributeOnFirstTag($html, 'id', $cleanDl);
+        }
+    }
+
     return $html;
 }

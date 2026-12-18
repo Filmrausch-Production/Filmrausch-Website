@@ -1676,6 +1676,18 @@ function autoSaveBlockData(blockId) {
     delete data.content.tag;
   }
 
+  // Universelle Deep-Link-ID speichern (für alle Bausteine außer Section/PopUp, die anchor_id/popup_id nutzen)
+  const dlInput = document.getElementById("input_content_deeplink_id");
+  if (dlInput) {
+    const cleanDl = dlInput.value.trim();
+    if (cleanDl !== "") {
+      data.content.deeplink_id = cleanDl;
+    } else {
+      delete data.content.deeplink_id;
+    }
+  }
+  updateInspectorDeeplinkPreview(blockId);
+
   data.classes = [];
   if (data.schema.styles) {
     for (const [key, styleConfig] of Object.entries(data.schema.styles)) {
@@ -2021,6 +2033,44 @@ function openBlockEditor(blockId, bypassPresetCheck = false) {
       formFields += `</div>`;
     }
   }
+
+  // === UNIVERSELLE DEEP-LINK / ANKER-ID SEKTION (FÜR JEDEN BAUSTEIN) ===
+  const dlManagedByField =
+    data.type === "section"
+      ? "anchor_id"
+      : data.type === "popup"
+        ? "popup_id"
+        : null;
+  const currentDlVal = dlManagedByField
+    ? (data.content?.[dlManagedByField] ?? "")
+    : (data.content?.deeplink_id ?? "");
+  const pageSlugRaw = (document.getElementById("topbarPageSlugText")?.innerText || "/").trim();
+  const basePagePath = pageSlugRaw === "/home" || pageSlugRaw === "/" ? "/" : pageSlugRaw;
+  const previewUrlText = currentDlVal
+    ? `${window.location.origin}${basePagePath}#${currentDlVal}`
+    : `${window.location.origin}${basePagePath}#deine-id`;
+
+  formFields += `<div class="category-header">Deep-Link (Direkt-URL)</div>`;
+  formFields += `<div class="admin-form-group">`;
+  if (!dlManagedByField) {
+    formFields += `
+      <label class="admin-label" for="input_content_deeplink_id">Deep-Link / Anker-ID (optional)</label>
+      <input type="text" id="input_content_deeplink_id" class="admin-input" value="${escapeHtml(currentDlVal)}" placeholder="z. B. showreel oder projekt-{{id}}" oninput="autoSaveBlockData('${blockId}')">
+      <small class="form-help-text">Erlaubt direktes Anspringen dieses Blocks per URL-Hash (unterstützt auch Magic Links wie <code>{{id}}</code>).</small>
+    `;
+  } else {
+    formFields += `
+      <small class="form-help-text" style="display:block;margin-bottom:6px;">
+        Nutzt die ${data.type === "popup" ? "PopUp-ID (öffnet das PopUp direkt beim Aufruf!)" : "Anker-ID der Sektion (scrollt direkt hierher)"}.
+      </small>
+    `;
+  }
+  formFields += `
+    <div style="display:flex;gap:6px;align-items:center;margin-top:8px;">
+      <input type="text" id="inspectorDeeplinkPreview" class="admin-input" readonly value="${escapeHtml(previewUrlText)}" style="font-size:0.78rem;opacity:${currentDlVal ? "0.95" : "0.55"};">
+      <button type="button" class="admin-btn-outline admin-btn-small" onclick="copyInspectorDeeplink()" style="white-space:nowrap;">Kopieren</button>
+    </div>
+  </div>`;
 
   document.getElementById("blockEditorFormArea").innerHTML =
     formFields || '<p class="td-muted">Keine Einstellungen verfügbar.</p>';
@@ -2576,6 +2626,31 @@ function submitCurrentEditorToPreviewFrame(targetName = "livePreviewFrame") {
   form.target = targetName;
   form.submit();
   form.target = "livePreviewFrame";
+}
+
+function updateInspectorDeeplinkPreview(blockId) {
+  const previewEl = document.getElementById("inspectorDeeplinkPreview");
+  const data = pageBlocksData[blockId];
+  if (!previewEl || !data) return;
+  const dlVal =
+    data.type === "section"
+      ? String(data.content?.anchor_id || "").trim()
+      : data.type === "popup"
+        ? String(data.content?.popup_id || "").trim()
+        : String(data.content?.deeplink_id || "").trim();
+  const pageSlugRaw = (document.getElementById("topbarPageSlugText")?.innerText || "/").trim();
+  const basePagePath = pageSlugRaw === "/home" || pageSlugRaw === "/" ? "/" : pageSlugRaw;
+  previewEl.value = dlVal
+    ? `${window.location.origin}${basePagePath}#${dlVal}`
+    : `${window.location.origin}${basePagePath}#deine-id`;
+  previewEl.style.opacity = dlVal ? "0.95" : "0.55";
+}
+
+function copyInspectorDeeplink() {
+  const previewEl = document.getElementById("inspectorDeeplinkPreview");
+  if (!previewEl || !previewEl.value) return;
+  navigator.clipboard?.writeText(previewEl.value);
+  previewEl.select();
 }
 
 function toggleLivePreviewMode(isActive) {
