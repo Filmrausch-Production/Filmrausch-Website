@@ -318,6 +318,14 @@ if ($savedInquiryId > 0 && $pdo instanceof PDO) {
 
 if (!$relayOk) {
     error_log("contact_submit.php Google Forms relay failed: HTTP {$httpCode} | {$curlErr}");
+    if (is_file(__DIR__ . '/includes/alerts.php')) {
+        require_once __DIR__ . '/includes/alerts.php';
+        frSendServiceAlert(
+            'contact_relay_failed',
+            'Kontaktformular: Google-Forms-Weiterleitung fehlgeschlagen',
+            "HTTP-Status: {$httpCode}\ncURL-Fehler: {$curlErr}\nHinweis: Die Anfrage (#{$savedInquiryId}) wurde lokal im CMS unter Anfragen gesichert."
+        );
+    }
     // Wenn die Anfrage zumindest lokal im CMS-Backup sicher gelandet ist, Nutzer trotzdem erfolgreich bestätigen
     if ($savedInquiryId <= 0) {
         frContactJson([

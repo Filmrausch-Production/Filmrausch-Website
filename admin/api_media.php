@@ -343,9 +343,17 @@ if ($action === 'upload' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $uploadDir = __DIR__ . '/../uploads/media/';
     if (!is_dir($uploadDir) && !@mkdir($uploadDir, 0755, true)) {
+        if (is_file(__DIR__ . '/../includes/alerts.php')) {
+            require_once __DIR__ . '/../includes/alerts.php';
+            frSendServiceAlert('media_storage_error', 'Medien-Speicher: Upload-Ordner konnte nicht erstellt werden', $uploadDir);
+        }
         respondMediaJson(['success' => false, 'message' => 'Upload-Ordner uploads/media/ konnte nicht erstellt werden (Schreibrechte prüfen).'], 500);
     }
     if (!is_writable($uploadDir)) {
+        if (is_file(__DIR__ . '/../includes/alerts.php')) {
+            require_once __DIR__ . '/../includes/alerts.php';
+            frSendServiceAlert('media_storage_error', 'Medien-Speicher: Upload-Ordner nicht beschreibbar', $uploadDir);
+        }
         respondMediaJson(['success' => false, 'message' => 'Upload-Ordner uploads/media/ ist nicht beschreibbar (Schreibrechte prüfen).'], 500);
     }
     $destPath = $uploadDir . $filename;
