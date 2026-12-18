@@ -290,7 +290,7 @@ include 'includes/admin_header.php';
             <button type="button" class="admin-btn-outline admin-btn-small" onclick="dashResetAnalytics()">Statistik zurücksetzen</button>
         </div>
 
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 20px;">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 20px;">
             <div style="padding: 14px 16px; border-radius: 8px; background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.07);">
                 <div style="font-size: 1.5rem; font-weight: 700; color: var(--gold);"><?php echo (int)$analytics['today']; ?></div>
                 <div class="td-muted" style="font-size: 0.8rem;">Aufrufe heute</div>
@@ -304,9 +304,26 @@ include 'includes/admin_header.php';
                 <div class="td-muted" style="font-size: 0.8rem;">Letzte 30 Tage</div>
             </div>
             <div style="padding: 14px 16px; border-radius: 8px; background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.07);">
+                <div style="font-size: 1.5rem; font-weight: 700; color: var(--white);"><?php echo (int)$analytics['all_time']; ?></div>
+                <div class="td-muted" style="font-size: 0.8rem;">Gesamt erfasst</div>
+            </div>
+            <div style="padding: 14px 16px; border-radius: 8px; background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.07);">
                 <div style="font-size: 1.5rem; font-weight: 700; color: var(--white);"><?php echo $analytics['last30'] > 0 ? ($mobilePct . '% / ' . $desktopPct . '%') : '—'; ?></div>
                 <div class="td-muted" style="font-size: 0.8rem;">Mobil / Desktop</div>
             </div>
+        </div>
+
+        <!-- INTERAKTIVES VERLAUFS-DIAGRAMM (30 TAGE / 12 MONATE) -->
+        <div style="padding: 16px 18px; border-radius: 8px; background: rgba(10,17,24,0.55); border: 1px solid rgba(255,255,255,0.07); margin-bottom: 22px;">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px;">
+                <strong id="analyticsChartTitle" style="font-size: 0.88rem; color: var(--gold);">Verlauf: Letzte 30 Tage (pro Tag)</strong>
+                <div class="table-action-group">
+                    <button type="button" id="chartModeDailyBtn" class="admin-btn admin-btn-small" onclick="renderAnalyticsChart('daily')">30 Tage</button>
+                    <button type="button" id="chartModeMonthlyBtn" class="admin-btn-outline admin-btn-small" onclick="renderAnalyticsChart('monthly')">12 Monate</button>
+                </div>
+            </div>
+            <div id="analyticsChartBars" style="display: flex; align-items: flex-end; gap: 4px; height: 150px; padding-top: 18px; border-bottom: 1px solid rgba(255,255,255,0.1);"></div>
+            <div id="analyticsChartLabels" style="display: flex; justify-content: space-between; gap: 4px; margin-top: 6px; font-size: 0.72rem; color: rgba(255,255,255,0.5);"></div>
         </div>
 
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px;">
@@ -634,6 +651,51 @@ include 'includes/admin_header.php';
 
 <script>
 const DASH_ORIGIN = <?php echo json_encode($siteOrigin); ?>;
+const ANALYTICS_SERIES = {
+    daily: <?php echo json_encode($analytics['daily_series'], JSON_UNESCAPED_UNICODE); ?>,
+    monthly: <?php echo json_encode($analytics['monthly_series'], JSON_UNESCAPED_UNICODE); ?>
+};
+
+function renderAnalyticsChart(mode) {
+    const barsEl = document.getElementById('analyticsChartBars');
+    const labelsEl = document.getElementById('analyticsChartLabels');
+    const titleEl = document.getElementById('analyticsChartTitle');
+    const btnDaily = document.getElementById('chartModeDailyBtn');
+    const btnMonthly = document.getElementById('chartModeMonthlyBtn');
+    if (!barsEl || !labelsEl) return;
+
+    const series = (mode === 'monthly' ? ANALYTICS_SERIES.monthly : ANALYTICS_SERIES.daily) || [];
+    const maxVal = Math.max(1, ...series.map((p) => Number(p.views) || 0));
+
+    if (titleEl) {
+        titleEl.textContent = mode === 'monthly'
+            ? 'Verlauf: Letzte 12 Monate (Monatsverlauf)'
+            : 'Verlauf: Letzte 30 Tage (Tagesverlauf)';
+    }
+    if (btnDaily && btnMonthly) {
+        btnDaily.className = (mode === 'daily' ? 'admin-btn' : 'admin-btn-outline') + ' admin-btn-small';
+        btnMonthly.className = (mode === 'monthly' ? 'admin-btn' : 'admin-btn-outline') + ' admin-btn-small';
+    }
+
+    barsEl.innerHTML = series.map((p) => {
+        const v = Number(p.views) || 0;
+        const hPct = v > 0 ? Math.max(6, Math.round((v / maxVal) * 100)) : 2;
+        const barBg = v > 0 ? 'linear-gradient(180deg, var(--gold) 0%, rgba(223,202,155,0.45) 100%)' : 'rgba(255,255,255,0.08)';
+        const tip = `${p.full}: ${v} Aufruf${v === 1 ? '' : 'e'}`;
+        return `<div title="${tip}" style="flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-width:0;">
+            ${mode === 'monthly' && v > 0 ? `<span style="font-size:0.68rem;color:var(--gold);margin-bottom:3px;">${v}</span>` : ''}
+            <div style="width:100%;max-width:${mode === 'monthly' ? '38px' : '16px'};height:${hPct}%;background:${barBg};border-radius:3px 3px 0 0;transition:height 0.25s ease;"></div>
+        </div>`;
+    }).join('');
+
+    const step = mode === 'monthly' ? 1 : 5;
+    labelsEl.innerHTML = series.map((p, idx) => {
+        const show = (idx % step === 0) || (idx === series.length - 1);
+        return `<span style="flex:1;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${show ? p.label : ''}</span>`;
+    }).join('');
+}
+
+document.addEventListener('DOMContentLoaded', () => renderAnalyticsChart('daily'));
 
 async function dashPost(payload) {
     const fd = new FormData();

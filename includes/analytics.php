@@ -90,17 +90,20 @@ function frTrackPageView(?PDO $pdo, string $slug): void
 }
 
 /**
- * Aggregiert Kennzahlen für das CMS-Dashboard (Heute, 7 Tage, 30 Tage, Geräte-Anteil, Top-Seiten & Top-Quellen).
+ * Aggregiert Kennzahlen & Zeitreihen (30-Tage-Verlauf + 12-Monats-Verlauf) für das CMS-Dashboard.
  */
 function frGetAnalyticsSummary(?PDO $pdo): array
 {
     $empty = [
-        'today'     => 0,
-        'last7'     => 0,
-        'last30'    => 0,
-        'devices'   => ['desktop' => 0, 'mobile' => 0, 'tablet' => 0],
-        'top_pages' => [],
-        'top_refs'  => [],
+        'today'          => 0,
+        'last7'          => 0,
+        'last30'         => 0,
+        'all_time'       => 0,
+        'devices'        => ['desktop' => 0, 'mobile' => 0, 'tablet' => 0],
+        'top_pages'      => [],
+        'top_refs'       => [],
+        'daily_series'   => [],
+        'monthly_series' => [],
     ];
     if (!($pdo instanceof PDO)) {
         return $empty;
@@ -123,6 +126,8 @@ function frGetAnalyticsSummary(?PDO $pdo): array
         $s30->execute([$d30]);
         $empty['last30'] = (int)$s30->fetchColumn();
 
+        $empty['all_time'] = (int)$pdo->query("SELECT COALESCE(SUM(views), 0) FROM page_analytics_daily")->fetchColumn();
+
         $sDev = $pdo->prepare("SELECT device_type, COALESCE(SUM(views), 0) AS cnt FROM page_analytics_daily WHERE stat_date >= ? GROUP BY device_type");
         $sDev->execute([$d30]);
         foreach ($sDev->fetchAll(PDO::FETCH_ASSOC) as $r) {
@@ -139,6 +144,46 @@ function frGetAnalyticsSummary(?PDO $pdo): array
         $sRef = $pdo->prepare("SELECT referrer_host, COALESCE(SUM(views), 0) AS cnt FROM page_analytics_daily WHERE stat_date >= ? GROUP BY referrer_host ORDER BY cnt DESC LIMIT 6");
         $sRef->execute([$d30]);
         $empty['top_refs'] = $sRef->fetchAll(PDO::FETCH_ASSOC);
+
+        // 30-Tage-Tagesverlauf (lückenlos mit 0-Tagen aufgefüllt)
+        $dailyMap = [];
+        $sDay = $pdo->prepare("SELECT stat_date, COALESCE(SUM(views), 0) AS cnt FROM page_analytics_daily WHERE stat_date >= ? GROUP BY stat_date ORDER BY stat_date ASC");
+        $sDay->execute([$d30]);
+        foreach ($sDay->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $dailyMap[(string)$row['stat_date']] = (int)$row['cnt'];
+        }
+        for ($i = 29; $i >= 0; $i--) {
+            $ts  = strtotime("-{$i} days");
+            $key = date('Y-m-d', $ts);
+            $empty['daily_series'][] = [
+                'key'   => $key,
+                'label' => date('d.m.', $ts),
+                'full'  => date('d.m.Y', $ts),
+                'views' => $dailyMap[$key] ?? 0,
+            ];
+        }
+
+        // 12-Monats-Verlauf (lückenlos mit 0-Monaten aufgefüllt)
+        $monthNames = [1 => 'Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+        $firstMonth = date('Y-m-01', strtotime('-11 months'));
+        $monthMap   = [];
+        $sMon = $pdo->prepare("SELECT DATE_FORMAT(stat_date, '%Y-%m') AS ym, COALESCE(SUM(views), 0) AS cnt FROM page_analytics_daily WHERE stat_date >= ? GROUP BY ym ORDER BY ym ASC");
+        $sMon->execute([$firstMonth]);
+        foreach ($sMon->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $monthMap[(string)$row['ym']] = (int)$row['cnt'];
+        }
+        for ($i = 11; $i >= 0; $i--) {
+            $ts  = strtotime(date('Y-m-01') . " -{$i} months");
+            $ym  = date('Y-m', $ts);
+            $mNo = (int)date('n', $ts);
+            $yr  = date('y', $ts);
+            $empty['monthly_series'][] = [
+                'key'   => $ym,
+                'label' => ($monthNames[$mNo] ?? $ym) . ' ' . $yr,
+                'full'  => ($monthNames[$mNo] ?? $ym) . ' ' . date('Y', $ts),
+                'views' => $monthMap[$ym] ?? 0,
+            ];
+        }
 
         return $empty;
     } catch (\Throwable $e) {
