@@ -443,6 +443,27 @@
     }
   };
 
+  window.duplicatePage = async function (id) {
+    const fd = new FormData();
+    fd.append("action", "duplicate_page");
+    fd.append("id", String(id));
+    try {
+      const res = await fetch("manage_pages.php", { method: "POST", body: fd });
+      const json = await res.json();
+      if (json && json.success) {
+        window.location.reload();
+      } else if (window.FilmrauschGuard?.showNotice) {
+        window.FilmrauschGuard.showNotice({
+          title: "Fehler",
+          message: json?.message || "Seite konnte nicht dupliziert werden.",
+          buttonLabel: "OK",
+        });
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
   window.deletePage = function (id) {
     const doDelete = async () => {
       const formData = new FormData();

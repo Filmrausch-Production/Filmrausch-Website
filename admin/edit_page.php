@@ -147,6 +147,7 @@ include 'includes/admin_header.php';
         </div>
 
         <div class="topbar-right" id="editorActionButtons">
+            <button type="button" class="admin-btn-outline" id="openRevisionsTopBtn" onclick="openPageRevisionsModal()">Verlauf</button>
             <button type="button" class="admin-btn-outline" id="openSettingsTopBtn" onclick="openUnifiedPageModal(PAGE_ID)">Seiteneinstellungen</button>
             <button type="button" class="admin-btn" id="savePageContentBtn" onclick="savePageBlocks()">Seite speichern</button>
         </div>
@@ -297,5 +298,86 @@ include 'includes/admin_header.php';
 </script>
 <script src="<?php echo htmlspecialchars(asset_url('assets/js/pages.js', '../'), ENT_QUOTES, 'UTF-8'); ?>"></script>
 <script src="<?php echo htmlspecialchars(asset_url('assets/js/pageBuilder.js', '../'), ENT_QUOTES, 'UTF-8'); ?>"></script>
+
+<!-- MODAL: VERSIONS-HISTORIE (LETZTE 10 STÄNDE) -->
+<div class="admin-modal" id="pageRevisionsModal">
+    <div class="modal-content modal-md">
+        <button type="button" class="modal-close" onclick="closePageRevisionsModal()" aria-label="Schließen">✕</button>
+        <h2 class="admin-page-title">Versions-Historie</h2>
+        <p class="td-muted text-sm" style="margin-top: 6px; margin-bottom: 18px;">
+            Bei jedem Speichern werden automatisch die letzten 10 Stände dieser Seite gesichert.
+        </p>
+        <div id="pageRevisionsList" style="display: flex; flex-direction: column; gap: 10px; max-height: 52vh; overflow-y: auto;">
+            <p class="td-muted">Lade Verlauf…</p>
+        </div>
+        <div class="form-actions-right" style="margin-top: 18px;">
+            <button type="button" class="admin-btn-outline" onclick="closePageRevisionsModal()">Schließen</button>
+        </div>
+    </div>
+</div>
+
+<script>
+function closePageRevisionsModal() {
+    document.getElementById('pageRevisionsModal')?.classList.remove('active');
+}
+
+async function openPageRevisionsModal() {
+    const modal = document.getElementById('pageRevisionsModal');
+    const list = document.getElementById('pageRevisionsList');
+    if (!modal || !list) return;
+    list.innerHTML = '<p class="td-muted">Lade gespeicherte Stände…</p>';
+    modal.classList.add('active');
+
+    try {
+        const resp = await fetch('api_blocks.php?action=list_revisions&page_id=' + encodeURIComponent(PAGE_ID));
+        const data = await resp.json();
+        if (!data.success || !Array.isArray(data.revisions) || data.revisions.length === 0) {
+            list.innerHTML = '<p class="td-muted">Noch keine älteren Versionen vorhanden. Sobald du Änderungen speicherst, erscheinen sie hier.</p>';
+            return;
+        }
+        list.innerHTML = data.revisions.map((r) => {
+            const kb = Math.max(1, Math.round((Number(r.size_bytes) || 0) / 1024));
+            const by = (r.saved_by || 'Admin').replace(/[<>&"]/g, '');
+            const dt = (r.created_at || '').replace(/[<>&"]/g, '');
+            return `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid rgba(255,255,255,0.09);border-radius:6px;background:rgba(255,255,255,0.02);">
+                    <div>
+                        <strong style="color:var(--white);font-size:0.9rem;">${dt}</strong>
+                        <div class="td-muted" style="font-size:0.8rem;margin-top:2px;">Gesichert von ${by} · ca. ${kb} KB</div>
+                    </div>
+                    <button type="button" class="admin-btn-outline admin-btn-small" onclick="restorePageRevision(${Number(r.id)})">Wiederherstellen</button>
+                </div>
+            `;
+        }).join('');
+    } catch (e) {
+        list.innerHTML = '<p style="color:#ff7675;">Verlauf konnte nicht geladen werden.</p>';
+    }
+}
+
+function restorePageRevision(revId) {
+    const runRestore = async () => {
+        const resp = await fetch('api_blocks.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'restore_revision', page_id: PAGE_ID, revision_id: revId })
+        });
+        const data = await resp.json();
+        if (data && data.success) {
+            if (window.FilmrauschGuard?.allowNextUnload) window.FilmrauschGuard.allowNextUnload();
+            window.location.reload();
+        }
+    };
+    if (window.FilmrauschGuard?.confirmAction) {
+        window.FilmrauschGuard.confirmAction({
+            title: 'Version wiederherstellen',
+            message: 'Möchtest du diesen früheren Stand wiederherstellen? Der aktuelle Stand wird vorher automatisch im Verlauf gesichert.',
+            confirmLabel: 'Wiederherstellen',
+            onConfirm: runRestore
+        });
+    } else {
+        runRestore();
+    }
+}
+</script>
 
 <?php include 'includes/admin_footer.php'; ?>

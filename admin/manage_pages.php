@@ -184,6 +184,49 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     exit;
 }
 
+// === AJAX HANDLER: SEITE DUPLIZIEREN (POST) ===
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'duplicate_page') {
+    header('Content-Type: application/json; charset=utf-8');
+    $srcId = (int)($_POST['id'] ?? 0);
+    try {
+        $stmt = $pdo->prepare("SELECT * FROM pages WHERE id = ? LIMIT 1");
+        $stmt->execute([$srcId]);
+        $src = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$src) {
+            echo json_encode(['success' => false, 'message' => 'Quellseite nicht gefunden.']);
+            exit;
+        }
+        $srcSettings = !empty($src['settings_json']) ? (json_decode((string)$src['settings_json'], true) ?: []) : [];
+        unset($srcSettings['system_role'], $srcSettings['maintenance_mode']);
+
+        $baseSlug = trim((string)$src['slug']) . '-kopie';
+        $newSlug  = $baseSlug;
+        $suffix   = 2;
+        $chkSlug  = $pdo->prepare("SELECT COUNT(*) FROM pages WHERE slug = ?");
+        while (true) {
+            $chkSlug->execute([$newSlug]);
+            if ((int)$chkSlug->fetchColumn() === 0) {
+                break;
+            }
+            $newSlug = $baseSlug . '-' . $suffix++;
+        }
+
+        $newTitle = trim((string)$src['title']) . ' (Kopie)';
+        $ins = $pdo->prepare("INSERT INTO pages (title, slug, is_visible, parent_id, settings_json, content_json) VALUES (?, ?, 0, ?, ?, ?)");
+        $ins->execute([
+            $newTitle,
+            $newSlug,
+            $src['parent_id'] ?: null,
+            json_encode($srcSettings, JSON_UNESCAPED_UNICODE),
+            $src['content_json'],
+        ]);
+        echo json_encode(['success' => true, 'new_id' => (int)$pdo->lastInsertId(), 'slug' => $newSlug], JSON_UNESCAPED_UNICODE);
+    } catch (PDOException $e) {
+        echo json_encode(['success' => false, 'message' => 'Datenbankfehler beim Duplizieren.']);
+    }
+    exit;
+}
+
 // === AJAX HANDLER: SEITE LÖSCHEN (POST) ===
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'delete_page') {
     header('Content-Type: application/json; charset=utf-8');
@@ -421,6 +464,7 @@ include 'includes/admin_header.php';
                                            onclick="event.stopPropagation();"
                                            title="Veröffentlichte Live-Seite im neuen Tab öffnen">↗ Live</a>
                                         <a href="edit_page.php?id=<?php echo (int)$p['id']; ?>&amp;preview=1" class="admin-btn-outline admin-btn-small" onclick="event.stopPropagation();" title="Seite in der Live-Vorschau testen">Vorschau</a>
+                                        <button type="button" class="admin-btn-outline admin-btn-small" onclick="event.stopPropagation(); duplicatePage(<?php echo (int)$p['id']; ?>)" title="Vollständige Kopie als Entwurf erstellen">Duplizieren</button>
                                         <button type="button" class="admin-btn-outline admin-btn-small" onclick="event.stopPropagation(); openUnifiedPageModal(<?php echo (int)$p['id']; ?>)">Einstellungen</button>
                                         <button type="button" class="admin-btn-delete admin-btn-small" onclick="event.stopPropagation(); deletePage(<?php echo (int)$p['id']; ?>)">Löschen</button>
                                     </div>
