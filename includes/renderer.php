@@ -535,6 +535,22 @@ function renderBlock(array $node, array $current_context = [], array $page_conte
 
             $html .= '<div class="' . $loopClasses . '"' . ($loopTable !== '' ? ' data-query-table="' . $loopTable . '"' : '') . '>';
 
+            // Modul-Wartungsmodus für Projekte (z. B. während Tabellen-Wartung)
+            if (
+                ($queryConfig['table'] ?? '') === 'projects'
+                && !$isPreview
+                && empty($GLOBALS['fr_snapshot_render_mode'])
+                && function_exists('frIsScopeInMaintenance')
+                && frIsScopeInMaintenance('projects')
+                && !frHasMaintenanceBypassAccess()
+            ) {
+                $html .= '<div style="padding: 36px 24px; text-align: center; border: 1px solid rgba(223, 202, 155, 0.28); background: rgba(255,255,255,0.025); border-radius: 8px; max-width: 560px; margin: 16px auto;">'
+                    . '<strong style="color: var(--gold); display: block; margin-bottom: 8px; font-size: 1.05rem;">Portfolio wird gerade aktualisiert</strong>'
+                    . '<p style="opacity: 0.8; font-size: 0.92rem; margin: 0;">Unsere Filmprojekte werden momentan gewartet und sind in wenigen Minuten wieder verfügbar.</p>'
+                    . '</div></div>';
+                break;
+            }
+
             if (!empty($children) && $pdoConn !== null) {
                 $rows               = executeQueryLoop($pdoConn, $queryConfig);
                 $layoutWrapperTypes = ['flex_box', 'grid', 'section'];

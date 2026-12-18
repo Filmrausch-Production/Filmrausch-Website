@@ -2,6 +2,7 @@
 // includes/cms_page_loader.php
 // Zentrale Hilfsfunktionen zum Laden & Rendern von CMS-Seiten und technischen Systemseiten im Live-Frontend.
 
+require_once __DIR__ . '/maintenance.php';
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/renderer.php';
 
@@ -25,6 +26,10 @@ function isCurrentVisitorLoggedInAdmin(): bool
  */
 function isSiteMaintenanceModeActive(?PDO $pdo): bool
 {
+    $cfg = frGetMaintenanceConfig();
+    if (!empty($cfg['full_db'])) {
+        return true;
+    }
     if (!($pdo instanceof PDO)) {
         return false;
     }
@@ -35,6 +40,36 @@ function isSiteMaintenanceModeActive(?PDO $pdo): bool
     } catch (\Throwable $e) {
         return false;
     }
+}
+
+/**
+ * Prüft, ob eine Seite selbst oder eine ihrer übergeordneten Elternseiten (parent_id) im Wartungsmodus steht.
+ */
+function isPageOrAncestorInMaintenance(PDO $pdo, array $page): bool
+{
+    $visited = [];
+    $current = $page;
+    while ($current && count($visited) < 20) {
+        $cid = (int)($current['id'] ?? 0);
+        if ($cid <= 0 || isset($visited[$cid])) {
+            break;
+        }
+        $visited[$cid] = true;
+
+        $s = !empty($current['settings_json']) ? json_decode((string)$current['settings_json'], true) : [];
+        if (is_array($s) && !empty($s['maintenance_mode'])) {
+            return true;
+        }
+
+        $pid = !empty($current['parent_id']) ? (int)$current['parent_id'] : 0;
+        if ($pid <= 0) {
+            break;
+        }
+        $pStmt = $pdo->prepare('SELECT id, parent_id, settings_json FROM pages WHERE id = ? LIMIT 1');
+        $pStmt->execute([$pid]);
+        $current = $pStmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+    return false;
 }
 
 /**
@@ -160,6 +195,19 @@ function getCmsSystemPageDefinitions(): array
                 false
             ),
         ],
+        'coming_soon' => [
+            'slug'        => 'system-coming-soon',
+            'title'       => 'Coming Soon / Pre-Launch',
+            'description' => 'Alternative 503-Vorlage für den Pre-Launch, solange Inhalte noch aufgebaut werden.',
+            'http_code'   => 503,
+            'meta_title'  => 'Coming Soon | Filmrausch Production',
+            'tree'        => $makeTree(
+                'Pre-Launch · Coming Soon',
+                'Hier entsteht etwas Großes.',
+                'Unsere neue Website befindet sich gerade im Feinschliff. Schreib uns gerne direkt an anfrage@filmrausch-production.com.',
+                false
+            ),
+        ],
     ];
 }
 
@@ -275,9 +323,10 @@ function renderCmsPageBySlug(?PDO $pdo, string $slug, bool $allowAdminDraft = tr
         return false;
     }
 
-    // Globaler Wartungsmodus: normale Besucher sehen die gestaltete Wartungsseite (HTTP 503)
-    $isAdmin = isCurrentVisitorLoggedInAdmin();
-    if (!$isAdmin && isSiteMaintenanceModeActive($pdo)) {
+    // Globaler Wartungsmodus: normale Besucher sehen die gewählte 503-/Wartungsseite (HTTP 503)
+    $isAdmin      = isCurrentVisitorLoggedInAdmin();
+    $hasBypass    = $isAdmin || frHasMaintenanceBypassAccess();
+    if (!$hasBypass && isSiteMaintenanceModeActive($pdo)) {
         renderCmsSystemPage($pdo, 'maintenance', 503);
         return true;
     }
@@ -285,6 +334,12 @@ function renderCmsPageBySlug(?PDO $pdo, string $slug, bool $allowAdminDraft = tr
     $page = findCmsPageBySlug($pdo, $slug);
     if (!$page) {
         return false;
+    }
+
+    // Bereichs- & Seiten-Wartungsmodus (inkl. Vererbung von Elternseiten über parent_id)
+    if (!$hasBypass && isPageOrAncestorInMaintenance($pdo, $page)) {
+        renderCmsSystemPage($pdo, 'maintenance', 503);
+        return true;
     }
 
     $settings = !empty($page['settings_json']) ? (json_decode((string)$page['settings_json'], true) ?: []) : [];
@@ -362,7 +417,19 @@ function renderCmsSystemPage(?PDO $pdo, string $role = '404', int $httpCode = 40
 
     $defs = getCmsSystemPageDefinitions();
     $def  = $defs[$role] ?? $defs['404'];
-    $page = ($pdo instanceof PDO) ? findCmsSystemPageByRole($pdo, $role) : null;
+    $page = null;
+    if ($pdo instanceof PDO) {
+        if ($role === 'maintenance') {
+            $mCfg = frGetMaintenanceConfig();
+            $activeSlug = trim((string)($mCfg['active_503_slug'] ?? ''));
+            if ($activeSlug !== '') {
+                $page = findCmsPageBySlug($pdo, $activeSlug);
+            }
+        }
+        if (!$page) {
+            $page = findCmsSystemPageByRole($pdo, $role);
+        }
+    }
 
     if ($page) {
         $settings           = !empty($page['settings_json']) ? (json_decode((string)$page['settings_json'], true) ?: []) : [];

@@ -415,9 +415,16 @@
 
       const isActive = Number(json.value) === 1;
       if (field === "is_visible") {
-        badgeEl.classList.toggle("admin-badge-online", isActive);
-        badgeEl.classList.toggle("admin-badge-draft", !isActive);
-        badgeEl.innerText = isActive ? "Online" : "Entwurf";
+        const stateKey = json.state || (isActive ? "online" : "draft");
+        badgeEl.classList.toggle("admin-badge-online", stateKey === "online");
+        badgeEl.classList.toggle("admin-badge-gold", stateKey === "maintenance");
+        badgeEl.classList.toggle("admin-badge-draft", stateKey === "draft");
+        badgeEl.innerText =
+          stateKey === "maintenance"
+            ? "Wartung"
+            : stateKey === "online"
+              ? "Online"
+              : "Entwurf";
 
         const liveBtn = document.querySelector(`[data-live-btn="${pageId}"]`);
         if (liveBtn) {

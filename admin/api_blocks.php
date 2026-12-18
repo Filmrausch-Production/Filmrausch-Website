@@ -55,6 +55,21 @@ if ($method === 'POST') {
         
         $stmt = $pdo->prepare("UPDATE pages SET content_json = ? WHERE id = ?");
         $stmt->execute([$json_string, $page_id]);
+
+        // Automatischen HTML-Snapshot für Startseite & 503-Wartungsseite im Hintergrund aktuell halten
+        if (function_exists('frGenerateStaticSnapshot')) {
+            $slugStmt = $pdo->prepare("SELECT slug FROM pages WHERE id = ? LIMIT 1");
+            $slugStmt->execute([$page_id]);
+            $savedSlug = (string)$slugStmt->fetchColumn();
+            if ($savedSlug === 'home') {
+                frGenerateStaticSnapshot($pdo, 'home', 'index_backup.html');
+            }
+            $mCfg = function_exists('frGetMaintenanceConfig') ? frGetMaintenanceConfig() : [];
+            $active503 = (string)($mCfg['active_503_slug'] ?? 'system-wartung');
+            if ($savedSlug !== '' && ($savedSlug === $active503 || $savedSlug === 'system-wartung' || $savedSlug === 'system-coming-soon')) {
+                frGenerateStaticSnapshot($pdo, $active503, 'maintenance_snapshot.html');
+            }
+        }
         
         echo json_encode(['success' => true]);
     } catch (Exception $e) {

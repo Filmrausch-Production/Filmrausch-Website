@@ -1,6 +1,19 @@
 <?php
 // contact_submit.php – Serverseitiges Kontaktformular-Relay mit 5-Schicht-Spam-Schutz (100 % lokal, DSGVO-konform)
 ob_start();
+require_once __DIR__ . '/includes/maintenance.php';
+if (frIsScopeInMaintenance('contact') && !frHasMaintenanceBypassAccess()) {
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
+    http_response_code(503);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode([
+        'success' => false,
+        'message' => 'Das Kontaktformular wird gerade kurz gewartet. Bitte schreibe uns direkt an anfrage@filmrausch-production.com.',
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
 require_once __DIR__ . '/includes/db.php';
 
 header('Content-Type: application/json; charset=utf-8');

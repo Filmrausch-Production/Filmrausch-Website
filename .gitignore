@@ -8,3 +8,6 @@ php.local.ini
 start-dev.ps1
 uploads/media/*
 !uploads/media/.gitkeep
+cache/*
+!cache/.gitkeep
+!cache/.htaccess

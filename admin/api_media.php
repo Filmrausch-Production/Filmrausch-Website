@@ -295,6 +295,9 @@ function findMediaUsages(PDO $pdo, int $mediaId, string $filename): array
 
 // === 1. MEDIUM HOCHLADEN (BILD, VIDEO MP4/WEBM ODER SVG) ===
 if ($action === 'upload' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (function_exists('frIsScopeInMaintenance') && frIsScopeInMaintenance('media')) {
+        respondMediaJson(['success' => false, 'message' => 'Medien-Uploads sind aktuell wegen aktiver Medien-Wartung pausiert.'], 503);
+    }
     if (!isset($_FILES['file'])) {
         $postMax = ini_get('post_max_size') ?: '50M';
         echo json_encode(['success' => false, 'message' => "Keine Datei empfangen (Server-Limit post_max_size: {$postMax})."]);

@@ -201,7 +201,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     exit;
 }
 
-// === AJAX HANDLER: WARTUNGSMODUS UMSCHALTEN (POST) ===
+// === AJAX HANDLER: WARTUNGSMODUS UMSCHALTEN (POST – synchronisiert Datei cache/maintenance.json + DB + Snapshots) ===
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'toggle_maintenance_mode') {
     header('Content-Type: application/json; charset=utf-8');
     $current = isSiteMaintenanceModeActive($pdo) ? 1 : 0;
@@ -214,6 +214,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         } else {
             $pdo->prepare("INSERT INTO site_content (section_key, content_value) VALUES ('site_maintenance_mode', ?)")->execute([$nextVal]);
         }
+        $mCfg = frGetMaintenanceConfig();
+        $mCfg['full_db'] = ($nextVal === '1');
+        frSaveMaintenanceConfig($mCfg);
+        frRefreshAllStaticSnapshots($pdo);
         echo json_encode(['success' => true, 'active' => $nextVal === '1'], JSON_UNESCAPED_UNICODE);
     } catch (PDOException $e) {
         echo json_encode(['success' => false, 'message' => 'Datenbankfehler beim Umschalten des Wartungsmodus.'], JSON_UNESCAPED_UNICODE);
@@ -242,12 +246,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         }
 
         if ($field === 'is_visible') {
-            $newVal = empty($row['is_visible']) ? 1 : 0;
-            $pdo->prepare("UPDATE pages SET is_visible = ? WHERE id = ?")->execute([$newVal, $id]);
+            $settings = !empty($row['settings_json']) ? (json_decode((string)$row['settings_json'], true) ?: []) : [];
+            if (!is_array($settings)) {
+                $settings = [];
+            }
+            $wasVisible     = !empty($row['is_visible']);
+            $wasMaintenance = !empty($settings['maintenance_mode']);
+
+            // 3-Stufen-Zyklus: Online -> Wartung (Bereich) -> Entwurf -> Online
+            if ($wasVisible && !$wasMaintenance) {
+                $newVisible             = 1;
+                $settings['maintenance_mode'] = 1;
+                $stateKey               = 'maintenance';
+            } elseif ($wasVisible && $wasMaintenance) {
+                $newVisible             = 0;
+                $settings['maintenance_mode'] = 0;
+                $stateKey               = 'draft';
+            } else {
+                $newVisible             = 1;
+                $settings['maintenance_mode'] = 0;
+                $stateKey               = 'online';
+            }
+
+            $newSettingsJson = json_encode($settings, JSON_UNESCAPED_UNICODE);
+            $pdo->prepare("UPDATE pages SET is_visible = ?, settings_json = ? WHERE id = ?")
+                ->execute([$newVisible, $newSettingsJson, $id]);
+
+            if ((string)$row['slug'] === 'home' && function_exists('frGenerateStaticSnapshot')) {
+                frGenerateStaticSnapshot($pdo, 'home', 'index_backup.html');
+            }
+
             echo json_encode([
                 'success' => true,
                 'field'   => 'is_visible',
-                'value'   => $newVal,
+                'value'   => $newVisible,
+                'state'   => $stateKey,
                 'slug'    => (string)$row['slug'],
             ], JSON_UNESCAPED_UNICODE);
             exit;
@@ -282,7 +315,7 @@ $system_page_defs   = getCmsSystemPageDefinitions();
 $all_pages_raw = $pdo->query("SELECT * FROM pages ORDER BY title ASC")->fetchAll(PDO::FETCH_ASSOC);
 $content_pages = [];
 $system_pages  = [];
-$roleOrder     = ['404' => 1, '403' => 2, '500' => 3, 'maintenance' => 4];
+$roleOrder     = ['404' => 1, '403' => 2, '500' => 3, 'maintenance' => 4, 'coming_soon' => 5];
 
 foreach ($all_pages_raw as $pgRow) {
     $sArr = !empty($pgRow['settings_json']) ? json_decode((string)$pgRow['settings_json'], true) : [];
@@ -347,9 +380,12 @@ include 'includes/admin_header.php';
                     <tbody>
                         <?php foreach ($pages_tree as $p): ?>
                             <?php
-                            $pSettings  = !empty($p['settings_json']) ? json_decode($p['settings_json'], true) : [];
-                            $pUseFrames = !empty($pSettings['use_frames']);
-                            $pNoindex   = !empty($pSettings['seo']['noindex']);
+                            $pSettings    = !empty($p['settings_json']) ? json_decode($p['settings_json'], true) : [];
+                            $pUseFrames   = !empty($pSettings['use_frames']);
+                            $pNoindex     = !empty($pSettings['seo']['noindex']);
+                            $pMaintenance = !empty($p['is_visible']) && !empty($pSettings['maintenance_mode']);
+                            $pStatusClass = $pMaintenance ? 'admin-badge-gold' : ($p['is_visible'] ? 'admin-badge-online' : 'admin-badge-draft');
+                            $pStatusLabel = $pMaintenance ? 'Wartung' : ($p['is_visible'] ? 'Online' : 'Entwurf');
                             ?>
                             <tr class="clickable-row" onclick="window.location.href='edit_page.php?id=<?php echo (int)$p['id']; ?>'">
                                 <td class="td-bold"><?php echo htmlspecialchars($p['title_display']); ?></td>
@@ -363,11 +399,11 @@ include 'includes/admin_header.php';
                                     </span>
                                 </td>
                                 <td class="status">
-                                    <span class="admin-badge <?php echo $p['is_visible'] ? 'admin-badge-online' : 'admin-badge-draft'; ?>"
+                                    <span class="admin-badge <?php echo $pStatusClass; ?>"
                                           style="cursor: pointer; transition: 0.2s;"
                                           onclick="event.stopPropagation(); togglePageQuickAction(<?php echo (int)$p['id']; ?>, 'is_visible', this)"
-                                          title="Status ändern (Online / Entwurf)">
-                                        <?php echo $p['is_visible'] ? 'Online' : 'Entwurf'; ?>
+                                          title="Status wechseln: Online -> Wartung (Bereich) -> Entwurf">
+                                        <?php echo $pStatusLabel; ?>
                                     </span>
                                     <?php if ($pNoindex): ?>
                                         <span class="admin-badge" style="border: 1px solid rgba(255,255,255,0.2); color: rgba(255,255,255,0.6); margin-left: 4px;" title="Von Suchmaschinen ausgeschlossen (noindex)">noindex</span>
@@ -441,7 +477,9 @@ include 'includes/admin_header.php';
                                 <?php foreach ($system_pages as $sp):
                                     $spRole = (string)$sp['system_role'];
                                     $spDef  = $system_page_defs[$spRole] ?? null;
-                                    $spBadge = ($spRole === 'maintenance') ? '503 · Wartung' : ('HTTP ' . strtoupper($spRole));
+                                    $spBadge = ($spRole === 'maintenance')
+                                        ? '503 · Wartung'
+                                        : (($spRole === 'coming_soon') ? '503 · Coming Soon' : ('HTTP ' . strtoupper($spRole)));
                                     $spDesc  = $spDef ? $spDef['description'] : 'Technische Systemseite';
                                 ?>
                                     <tr class="clickable-row" onclick="window.location.href='edit_page.php?id=<?php echo (int)$sp['id']; ?>'">

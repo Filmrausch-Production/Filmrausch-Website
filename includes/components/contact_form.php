@@ -1,5 +1,6 @@
 <?php
 // includes/components/contact_form.php
+require_once dirname(__DIR__) . '/maintenance.php';
 static $contactFormSeq = 0;
 $contactFormSeq++;
 $cfUid        = 'cf_' . $contactFormSeq;
@@ -12,6 +13,7 @@ $formSubTitle = isset($subTitle) ? (string)$subTitle : '';
 $isAdminCtx   = (strpos(str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? ''), '/admin/') !== false);
 $privacyHref  = $isAdminCtx ? '../datenschutz' : '/datenschutz';
 $submitAction = $isAdminCtx ? '../contact_submit.php' : '/contact_submit.php';
+$contactInMaintenance = !$isAdminCtx && empty($GLOBALS['fr_snapshot_render_mode']) && frIsScopeInMaintenance('contact') && !frHasMaintenanceBypassAccess();
 
 // Signierter Zeitstempel für serverseitige Mindest-Ausfüllzeit (identischer HMAC-Key wie in contact_submit.php)
 $cfFormTs = time();
@@ -29,6 +31,16 @@ $cfTsSig  = hash_hmac('sha256', 'form_ts|' . $cfFormTs, $cfSecret);
         <p><?php echo htmlspecialchars($formSubTitle, ENT_QUOTES, 'UTF-8'); ?></p>
     <?php endif; ?>
 
+    <?php if ($contactInMaintenance): ?>
+        <div style="padding: 28px 24px; border: 1px solid rgba(223, 202, 155, 0.35); background: rgba(255, 255, 255, 0.03); border-radius: 6px; max-width: 520px; width: 100%; margin: 12px auto;">
+            <strong style="color: var(--gold); display: block; font-size: 1.05rem; margin-bottom: 8px;">Kontaktformular wird kurz gewartet</strong>
+            <p style="margin-bottom: 18px; font-size: 0.94rem; opacity: 0.85;">Schreib uns in der Zwischenzeit einfach direkt per E-Mail oder buche dir direkt einen Termin:</p>
+            <div class="button-group" style="justify-content: center;">
+                <a href="mailto:anfrage@filmrausch-production.com" class="btn">E-Mail schreiben</a>
+                <a href="https://calendar.app.google/9WKEB1dGEfzeYQnq8" target="_blank" rel="noopener noreferrer" class="btn btn-outline">Direkt Termin buchen</a>
+            </div>
+        </div>
+    <?php else: ?>
     <form class="contact-form" action="<?php echo htmlspecialchars($submitAction, ENT_QUOTES, 'UTF-8'); ?>" method="POST" novalidate>
         <!-- Unsichtbares Honeypot-Feld gegen automatische Spam-Bots -->
         <div class="cf-hp-field" aria-hidden="true">
@@ -108,4 +120,5 @@ $cfTsSig  = hash_hmac('sha256', 'form_ts|' . $cfFormTs, $cfSecret);
         <strong style="color: var(--gold); display: block; margin-bottom: 6px;">Vielen Dank für deine Anfrage!</strong>
         Wir melden uns schnellstmöglich persönlich bei dir zurück.
     </div>
+    <?php endif; ?>
 </div>
