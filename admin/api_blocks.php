@@ -79,9 +79,9 @@ if ($method === 'GET') {
 
     if ($row && !empty($row['content_json'])) {
         $tree = json_decode($row['content_json'], true);
-        echo json_encode(['success' => true, 'tree' => is_array($tree) ? $tree : []], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['success' => true, 'data' => is_array($tree) ? $tree : []], JSON_UNESCAPED_UNICODE);
     } else {
-        echo json_encode(['success' => true, 'tree' => []]);
+        echo json_encode(['success' => true, 'data' => []]);
     }
     exit;
 }
