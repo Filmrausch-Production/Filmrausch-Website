@@ -86,14 +86,16 @@ define('FILMRAUSCH_MEDIA_MODAL_INCLUDED', true);
                             <div class="media-upload-progress-bar" id="mediaUploadProgressBar"></div>
                         </div>
                     </div>
-                    <label class="admin-toggle-label media-keep-original-label" title="Standardmäßig werden sehr große JPG/PNG/WEBP-Bilder automatisch für das Web optimiert (max. 2560 px).">
-                        <input type="checkbox" id="mediaKeepOriginal" class="admin-toggle-checkbox">
-                        <span>Original behalten (keine automatische Web-Optimierung)</span>
-                    </label>
-                    <label class="admin-toggle-label" style="margin-left: 16px;" title="Konvertiert hochgeladene JPG- und PNG-Bilder automatisch ins platzsparende WebP-Format (inkl. Transparenz)">
-                        <input type="checkbox" id="mediaConvertWebp" class="admin-toggle-checkbox" checked>
-                        <span>Als WebP optimieren (spart 40–65 % Dateigröße)</span>
-                    </label>
+                    <div style="display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; margin-top: 8px;">
+                        <label class="admin-toggle-label media-keep-original-label" style="margin-top: 0;" title="Standardmäßig werden sehr große JPG/PNG/WEBP-Bilder automatisch für das Web optimiert (max. 2560 px).">
+                            <input type="checkbox" id="mediaKeepOriginal" class="admin-toggle-checkbox">
+                            <span>Original behalten (keine automatische Web-Optimierung)</span>
+                        </label>
+                        <label class="admin-toggle-label media-keep-original-label" style="margin-top: 0;" title="Konvertiert hochgeladene JPG- und PNG-Bilder automatisch ins platzsparende WebP-Format (inkl. Transparenz).">
+                            <input type="checkbox" id="mediaConvertWebp" class="admin-toggle-checkbox" checked>
+                            <span>Als WebP optimieren (spart 40–65 % Dateigröße)</span>
+                        </label>
+                    </div>
                 </div>
 
                 <div class="media-footer">
