@@ -52,6 +52,23 @@ function frEnsureContactSecurityTable(?PDO $pdo): void
             INDEX idx_created (created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     ");
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS contact_inquiries (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            salutation VARCHAR(40) NOT NULL DEFAULT '',
+            name VARCHAR(160) NOT NULL,
+            company VARCHAR(160) NOT NULL DEFAULT '',
+            email VARCHAR(200) NOT NULL,
+            phone VARCHAR(80) NOT NULL DEFAULT '',
+            project_type VARCHAR(80) NOT NULL DEFAULT '',
+            message TEXT NOT NULL,
+            status ENUM('new','read','done') NOT NULL DEFAULT 'new',
+            relay_status ENUM('pending','sent','failed') NOT NULL DEFAULT 'pending',
+            relay_http_code INT DEFAULT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_status_created (status, created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    ");
     // Abgelaufene Einträge (> 24h) periodisch bereinigen
     $cutoff = time() - 86400;
     $del = $pdo->prepare("DELETE FROM contact_security WHERE created_at < ?");
@@ -222,48 +239,79 @@ if (!$privacy) {
     frContactJson(['success' => false, 'message' => 'Bitte stimme der Datenschutzerklärung zu.'], 400);
 }
 
+// Lokales Backup der Anfrage in MariaDB speichern, bevor an Google Forms weitergeleitet wird
+$savedInquiryId = 0;
+try {
+    if ($pdo instanceof PDO) {
+        $insInq = $pdo->prepare("
+            INSERT INTO contact_inquiries (salutation, name, company, email, phone, project_type, message, status, relay_status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'new', 'pending')
+        ");
+        $insInq->execute([$salutation, $name, $company, $email, $phone, $type, $message]);
+        $savedInquiryId = (int)$pdo->lastInsertId();
+    }
+} catch (\Throwable $e) {
+    error_log('contact_submit.php inquiry backup error: ' . $e->getMessage());
+}
+
 // Serverseitige Weiterleitung an Google Forms per cURL
-if (!function_exists('curl_init')) {
-    error_log('contact_submit.php: cURL extension missing');
-    frContactJson(['success' => false, 'message' => 'Der Versanddienst ist momentan nicht verfügbar. Bitte schreibe uns direkt an anfrage@filmrausch-production.com.'], 500);
+$relayOk  = false;
+$httpCode = 0;
+$curlErr  = '';
+
+if (function_exists('curl_init')) {
+    $postFields = http_build_query([
+        'entry.205965098'  => $salutation,
+        'entry.1803228710' => $name,
+        'entry.263733472'  => $company,
+        'entry.124849558'  => $email,
+        'entry.1891578847' => $phone,
+        'entry.1003662696' => $type,
+        'entry.1984743621' => $message,
+    ]);
+
+    $ch = curl_init(FR_GOOGLE_FORM_URL);
+    curl_setopt_array($ch, [
+        CURLOPT_POST           => true,
+        CURLOPT_POSTFIELDS     => $postFields,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_TIMEOUT        => 12,
+        CURLOPT_CONNECTTIMEOUT => 6,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_HTTPHEADER     => [
+            'Content-Type: application/x-www-form-urlencoded; charset=utf-8',
+        ],
+    ]);
+    curl_exec($ch);
+    $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $curlErr  = curl_error($ch);
+    if (PHP_VERSION_ID < 80500 && function_exists('curl_close')) {
+        @curl_close($ch);
+    }
+    $relayOk = ($curlErr === '' && $httpCode >= 200 && $httpCode < 400);
+} else {
+    $curlErr = 'cURL extension missing';
 }
 
-$postFields = http_build_query([
-    'entry.205965098'  => $salutation,
-    'entry.1803228710' => $name,
-    'entry.263733472'  => $company,
-    'entry.124849558'  => $email,
-    'entry.1891578847' => $phone,
-    'entry.1003662696' => $type,
-    'entry.1984743621' => $message,
-]);
-
-$ch = curl_init(FR_GOOGLE_FORM_URL);
-curl_setopt_array($ch, [
-    CURLOPT_POST           => true,
-    CURLOPT_POSTFIELDS     => $postFields,
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_FOLLOWLOCATION => false,
-    CURLOPT_TIMEOUT        => 12,
-    CURLOPT_CONNECTTIMEOUT => 6,
-    CURLOPT_SSL_VERIFYPEER => true,
-    CURLOPT_HTTPHEADER     => [
-        'Content-Type: application/x-www-form-urlencoded; charset=utf-8',
-    ],
-]);
-curl_exec($ch);
-$httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-$curlErr  = curl_error($ch);
-if (PHP_VERSION_ID < 80500 && function_exists('curl_close')) {
-    @curl_close($ch);
+if ($savedInquiryId > 0 && $pdo instanceof PDO) {
+    try {
+        $updInq = $pdo->prepare("UPDATE contact_inquiries SET relay_status = ?, relay_http_code = ? WHERE id = ?");
+        $updInq->execute([$relayOk ? 'sent' : 'failed', $httpCode > 0 ? $httpCode : null, $savedInquiryId]);
+    } catch (\Throwable $e) {
+        error_log('contact_submit.php inquiry status update error: ' . $e->getMessage());
+    }
 }
 
-if ($curlErr !== '' || ($httpCode < 200 || $httpCode >= 400)) {
+if (!$relayOk) {
     error_log("contact_submit.php Google Forms relay failed: HTTP {$httpCode} | {$curlErr}");
-    frContactJson([
-        'success' => false,
-        'message' => 'Die Anfrage konnte momentan nicht übermittelt werden. Bitte versuche es in Kürze erneut oder schreibe direkt an anfrage@filmrausch-production.com.',
-    ], 502);
+    // Wenn die Anfrage zumindest lokal im CMS-Backup sicher gelandet ist, Nutzer trotzdem erfolgreich bestätigen
+    if ($savedInquiryId <= 0) {
+        frContactJson([
+            'success' => false,
+            'message' => 'Die Anfrage konnte momentan nicht übermittelt werden. Bitte versuche es in Kürze erneut oder schreibe direkt an anfrage@filmrausch-production.com.',
+        ], 502);
+    }
 }
 
 // Erfolgreichen Versand im Rate-Limit zählen

@@ -69,6 +69,22 @@
         <a href="manage_navbar.php" class="<?php echo ($current_page === 'manage_navbar.php') ? 'active' : ''; ?>">Navigation &amp; Footer</a>
         <a href="manage_projects.php" class="<?php echo ($current_page === 'manage_projects.php') ? 'active' : ''; ?>">Projekte (Portfolio)</a>
         <button type="button" class="sidebar-nav-btn" onclick="openStandaloneMediaLibrary()">Medienbibliothek</button>
+        <?php
+        $unreadInquiries = 0;
+        if (isset($pdo) && $pdo instanceof PDO) {
+            try {
+                $unreadInquiries = (int)$pdo->query("SELECT COUNT(*) FROM contact_inquiries WHERE status = 'new'")->fetchColumn();
+            } catch (\Throwable $e) {
+                $unreadInquiries = 0;
+            }
+        }
+        ?>
+        <a href="manage_inquiries.php" class="<?php echo ($current_page === 'manage_inquiries.php') ? 'active' : ''; ?>" style="display:flex;align-items:center;justify-content:space-between;">
+            <span>Anfragen</span>
+            <?php if ($unreadInquiries > 0): ?>
+                <span class="admin-badge admin-badge-gold" style="padding:1px 7px;font-size:0.72rem;"><?php echo $unreadInquiries; ?></span>
+            <?php endif; ?>
+        </a>
         <a href="manage_content.php" class="<?php echo ($current_page === 'manage_content.php') ? 'active' : ''; ?>">Globale Texte</a>
 
         <div class="sidebar-footer">
