@@ -1,6 +1,6 @@
 <?php
 // includes/cms_page_loader.php
-// Zentrale Hilfsfunktionen zum Laden & Rendern von CMS-Seiten im Live-Frontend (Phase 6).
+// Zentrale Hilfsfunktionen zum Laden & Rendern von CMS-Seiten und technischen Systemseiten im Live-Frontend.
 
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/renderer.php';
@@ -18,6 +18,218 @@ function isCurrentVisitorLoggedInAdmin(): bool
         @session_start();
     }
     return !empty($_SESSION['admin_logged_in']) && $_SESSION['admin_logged_in'] === true && !empty($_SESSION['admin_user_id']);
+}
+
+/**
+ * Prüft, ob der globale Wartungsmodus aktiv ist.
+ */
+function isSiteMaintenanceModeActive(?PDO $pdo): bool
+{
+    if (!($pdo instanceof PDO)) {
+        return false;
+    }
+    try {
+        $stmt = $pdo->prepare("SELECT content_value FROM site_content WHERE section_key = 'site_maintenance_mode' LIMIT 1");
+        $stmt->execute();
+        return trim((string)$stmt->fetchColumn()) === '1';
+    } catch (\Throwable $e) {
+        return false;
+    }
+}
+
+/**
+ * Liefert die Standard-Definitionen aller technischen Systemseiten (404, 403, 500, Wartung).
+ */
+function getCmsSystemPageDefinitions(): array
+{
+    $makeTree = static function (string $kicker, string $heading, string $bodyHtml, bool $withHomeBtn = true): array {
+        $children = [
+            [
+                'id'       => 'blk_kicker_' . substr(md5($kicker), 0, 8),
+                'type'     => 'text',
+                'settings' => [
+                    'content' => '<p style="text-align:center;color:var(--gold);letter-spacing:3px;text-transform:uppercase;font-size:0.85rem;">' . $kicker . '</p>',
+                ],
+                'children' => [],
+            ],
+            [
+                'id'       => 'blk_head_' . substr(md5($heading), 0, 8),
+                'type'     => 'heading',
+                'settings' => [
+                    'text'  => $heading,
+                    'tag'   => 'h1',
+                    'align' => 'center',
+                    'color' => 'gold',
+                ],
+                'children' => [],
+            ],
+            [
+                'id'       => 'blk_body_' . substr(md5($bodyHtml), 0, 8),
+                'type'     => 'text',
+                'settings' => [
+                    'content' => '<p style="text-align:center;max-width:620px;margin:0 auto;opacity:0.85;">' . $bodyHtml . '</p>',
+                ],
+                'children' => [],
+            ],
+        ];
+        if ($withHomeBtn) {
+            $children[] = [
+                'id'       => 'blk_btn_' . substr(md5($kicker . 'btn'), 0, 8),
+                'type'     => 'button',
+                'settings' => [
+                    'text'  => 'Zurück zur Startseite',
+                    'url'   => '/',
+                    'style' => 'solid',
+                ],
+                'children' => [],
+            ];
+        }
+        return [
+            [
+                'id'       => 'sec_sys_' . substr(md5($kicker), 0, 8),
+                'type'     => 'section',
+                'settings' => [
+                    'bg_color'      => 'navy',
+                    'is_fullscreen' => true,
+                    'padding_y'     => 'py-40',
+                ],
+                'children' => [
+                    [
+                        'id'       => 'flex_sys_' . substr(md5($kicker), 0, 8),
+                        'type'     => 'flexbox',
+                        'settings' => [
+                            'direction' => 'flex-col',
+                            'justify'   => 'justify-center',
+                            'align'     => 'align-center',
+                            'gap'       => 'gap-20',
+                        ],
+                        'children' => $children,
+                    ],
+                ],
+            ],
+        ];
+    };
+
+    return [
+        '404' => [
+            'slug'        => 'system-404',
+            'title'       => '404 – Seite nicht gefunden',
+            'description' => 'Wird angezeigt, wenn eine URL nicht existiert.',
+            'http_code'   => 404,
+            'meta_title'  => '404 – Szene nicht gefunden | Filmrausch Production',
+            'tree'        => $makeTree(
+                'Frame Missing · 404',
+                'Diese Szene wurde geschnitten.',
+                'Die aufgerufene Adresse existiert leider nicht oder wurde verschoben.'
+            ),
+        ],
+        '403' => [
+            'slug'        => 'system-403',
+            'title'       => '403 – Zugriff verweigert',
+            'description' => 'Wird bei geschützten Bereichen ohne Berechtigung angezeigt.',
+            'http_code'   => 403,
+            'meta_title'  => '403 – Zugriff verweigert | Filmrausch Production',
+            'tree'        => $makeTree(
+                'Restricted Area · 403',
+                'Kein Zutritt zu diesem Set.',
+                'Für diesen Bereich liegt leider keine Zugriffsberechtigung vor.'
+            ),
+        ],
+        '500' => [
+            'slug'        => 'system-500',
+            'title'       => '500 – Technischer Fehler',
+            'description' => 'Wird bei unerwarteten Serverfehlern angezeigt (statischer Fallback: error_500.html).',
+            'http_code'   => 500,
+            'meta_title'  => '500 – Technischer Fehler | Filmrausch Production',
+            'tree'        => $makeTree(
+                'Technical Pause · 500',
+                'Kurze technische Pause am Set.',
+                'Es ist ein unerwarteter Fehler aufgetreten. Bitte versuche es in einem Moment erneut.'
+            ),
+        ],
+        'maintenance' => [
+            'slug'        => 'system-wartung',
+            'title'       => 'Wartungsmodus',
+            'description' => 'Wird normalen Besuchern angezeigt, solange der Wartungsmodus aktiviert ist.',
+            'http_code'   => 503,
+            'meta_title'  => 'Wartungsarbeiten | Filmrausch Production',
+            'tree'        => $makeTree(
+                'Backstage · Wartungsarbeiten',
+                'Wir schneiden gerade die nächste Szene.',
+                'Unsere Website wird kurz aktualisiert und ist in wenigen Minuten wieder für dich da.',
+                false
+            ),
+        ],
+    ];
+}
+
+/**
+ * Stellt sicher, dass alle 4 technischen Systemseiten (404, 403, 500, Wartung) einmalig in der Datenbank existieren.
+ */
+function ensureCmsSystemPagesExist(?PDO $pdo): void
+{
+    if (!($pdo instanceof PDO)) {
+        return;
+    }
+    try {
+        $defs = getCmsSystemPageDefinitions();
+        $existingSlugs = [];
+        $existingRoles = [];
+        foreach ($pdo->query("SELECT id, slug, settings_json FROM pages")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $existingSlugs[(string)$r['slug']] = (int)$r['id'];
+            $s = !empty($r['settings_json']) ? json_decode((string)$r['settings_json'], true) : [];
+            if (is_array($s) && !empty($s['system_role'])) {
+                $existingRoles[(string)$s['system_role']] = (int)$r['id'];
+            }
+        }
+
+        $ins = $pdo->prepare("INSERT INTO pages (title, slug, is_visible, parent_id, settings_json, content_json) VALUES (?, ?, 1, NULL, ?, ?)");
+        foreach ($defs as $role => $def) {
+            if (isset($existingRoles[$role]) || isset($existingSlugs[$def['slug']])) {
+                continue;
+            }
+            $settingsJson = json_encode([
+                'system_role'        => $role,
+                'use_frames'         => 0,
+                'hide_navbar_on_top' => 0,
+                'seo'                => [
+                    'meta_title'       => $def['meta_title'],
+                    'meta_description' => $def['description'],
+                    'noindex'          => 1,
+                ],
+            ], JSON_UNESCAPED_UNICODE);
+            $contentJson = json_encode($def['tree'], JSON_UNESCAPED_UNICODE);
+            $ins->execute([$def['title'], $def['slug'], $settingsJson, $contentJson]);
+        }
+    } catch (\Throwable $e) {
+        error_log('ensureCmsSystemPagesExist error: ' . $e->getMessage());
+    }
+}
+
+/**
+ * Sucht eine Systemseite anhand ihrer Rolle ('404', '403', '500', 'maintenance').
+ */
+function findCmsSystemPageByRole(PDO $pdo, string $role): ?array
+{
+    $defs = getCmsSystemPageDefinitions();
+    $fallbackSlug = $defs[$role]['slug'] ?? '';
+
+    $stmt = $pdo->query("SELECT * FROM pages");
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $s = !empty($row['settings_json']) ? json_decode((string)$row['settings_json'], true) : [];
+        if (is_array($s) && ($s['system_role'] ?? '') === $role) {
+            return $row;
+        }
+    }
+    if ($fallbackSlug !== '') {
+        $s2 = $pdo->prepare("SELECT * FROM pages WHERE slug = ? LIMIT 1");
+        $s2->execute([$fallbackSlug]);
+        $found = $s2->fetch(PDO::FETCH_ASSOC);
+        if ($found) {
+            return $found;
+        }
+    }
+    return null;
 }
 
 /**
@@ -56,7 +268,6 @@ function findCmsPageBySlug(PDO $pdo, string $rawSlug): ?array
 
 /**
  * Rendert eine vollständige CMS-Seite inkl. Header, dynamischer SEO/OpenGraph-Tags, Block-Baum und Footer.
- * Gibt true zurück, wenn die Seite gefunden & gerendert wurde; false wenn nicht vorhanden oder nicht veröffentlicht.
  */
 function renderCmsPageBySlug(?PDO $pdo, string $slug, bool $allowAdminDraft = true): bool
 {
@@ -64,8 +275,22 @@ function renderCmsPageBySlug(?PDO $pdo, string $slug, bool $allowAdminDraft = tr
         return false;
     }
 
+    // Globaler Wartungsmodus: normale Besucher sehen die gestaltete Wartungsseite (HTTP 503)
+    $isAdmin = isCurrentVisitorLoggedInAdmin();
+    if (!$isAdmin && isSiteMaintenanceModeActive($pdo)) {
+        renderCmsSystemPage($pdo, 'maintenance', 503);
+        return true;
+    }
+
     $page = findCmsPageBySlug($pdo, $slug);
     if (!$page) {
+        return false;
+    }
+
+    $settings = !empty($page['settings_json']) ? (json_decode((string)$page['settings_json'], true) ?: []) : [];
+
+    // Systemseiten nicht als reguläre öffentliche Inhaltsseiten über ihren Slug ausliefern (außer für Admins)
+    if (!empty($settings['system_role']) && !$isAdmin) {
         return false;
     }
 
@@ -73,14 +298,13 @@ function renderCmsPageBySlug(?PDO $pdo, string $slug, bool $allowAdminDraft = tr
     $isAdminView = false;
 
     if (!$isVisible) {
-        if ($allowAdminDraft && isCurrentVisitorLoggedInAdmin()) {
+        if ($allowAdminDraft && $isAdmin) {
             $isAdminView = true;
         } else {
             return false;
         }
     }
 
-    $settings           = !empty($page['settings_json']) ? (json_decode((string)$page['settings_json'], true) ?: []) : [];
     $tree               = !empty($page['content_json']) ? (json_decode((string)$page['content_json'], true) ?: []) : [];
     $use_frames         = !empty($settings['use_frames']);
     $hide_navbar_on_top = !empty($settings['hide_navbar_on_top']);
@@ -90,14 +314,13 @@ function renderCmsPageBySlug(?PDO $pdo, string $slug, bool $allowAdminDraft = tr
         'slug'  => (string)($page['slug'] ?? ''),
     ];
 
-    // Variablen für includes/header.php bereitstellen
     $is_home             = $use_frames;
     $page_title_override = $pageContext['title'];
     $base_path           = '/';
     $page_seo            = (isset($settings['seo']) && is_array($settings['seo'])) ? $settings['seo'] : [];
     $page_seo['canonical_path'] = ($pageContext['slug'] === 'home') ? '/' : ('/' . ltrim($pageContext['slug'], '/'));
 
-    if ($isAdminView) {
+    if ($isAdminView || !empty($settings['system_role'])) {
         $page_seo['noindex'] = 1;
     }
 
@@ -122,32 +345,72 @@ function renderCmsPageBySlug(?PDO $pdo, string $slug, bool $allowAdminDraft = tr
 }
 
 /**
- * Rendert eine cineastische 404-Fehlerseite im Filmrausch-Look.
+ * Rendert eine im Page-Builder gestaltbare Systemseite (404, 403, 500, maintenance) mit passendem HTTP-Statuscode.
  */
-function renderCms404Page(): void
+function renderCmsSystemPage(?PDO $pdo, string $role = '404', int $httpCode = 404): void
 {
     if (!headers_sent()) {
-        http_response_code(404);
+        http_response_code($httpCode);
+        if ($httpCode === 503) {
+            header('Retry-After: 3600');
+        }
     }
+
+    $defs = getCmsSystemPageDefinitions();
+    $def  = $defs[$role] ?? $defs['404'];
+    $page = ($pdo instanceof PDO) ? findCmsSystemPageByRole($pdo, $role) : null;
+
+    if ($page) {
+        $settings           = !empty($page['settings_json']) ? (json_decode((string)$page['settings_json'], true) ?: []) : [];
+        $tree               = !empty($page['content_json']) ? (json_decode((string)$page['content_json'], true) ?: []) : [];
+        $is_home            = !empty($settings['use_frames']);
+        $hide_navbar_on_top = !empty($settings['hide_navbar_on_top']);
+        $page_title_override = (string)($page['title'] ?? $def['title']);
+        $base_path          = '/';
+        $page_seo           = (isset($settings['seo']) && is_array($settings['seo'])) ? $settings['seo'] : [];
+        $page_seo['noindex']           = 1;
+        $page_seo['disable_canonical'] = true;
+        $cms_current_page_id           = (int)$page['id'];
+
+        $pageContext = [
+            'title' => $page_title_override,
+            'slug'  => (string)($page['slug'] ?? $def['slug']),
+        ];
+
+        include __DIR__ . '/header.php';
+        echo '<main class="cms-page-content">';
+        echo renderPageTree(is_array($tree) && !empty($tree) ? $tree : $def['tree'], $pageContext);
+        echo '</main>';
+        include __DIR__ . '/footer.php';
+        return;
+    }
+
+    // Fallback ohne Datenbank-Seite
     $is_home             = false;
     $hide_navbar_on_top  = false;
-    $page_title_override = 'Seite nicht gefunden (404)';
+    $page_title_override = $def['title'];
     $base_path           = '/';
     $page_seo            = [
-        'meta_title'        => '404 – Szene nicht gefunden | Filmrausch Production',
-        'meta_description'  => 'Die angeforderte Seite existiert leider nicht oder wurde verschoben.',
+        'meta_title'        => $def['meta_title'],
+        'meta_description'  => $def['description'],
         'noindex'           => 1,
         'disable_canonical' => true,
     ];
 
     include __DIR__ . '/header.php';
-    ?>
-    <main class="subpage-main" style="justify-content: center; min-height: 78vh;">
-        <p style="color: var(--gold); letter-spacing: 3px; text-transform: uppercase; font-size: 0.85rem; margin-bottom: 12px;">Frame Missing · 404</p>
-        <h1 style="margin-bottom: 18px;">Diese Szene wurde geschnitten.</h1>
-        <p style="margin-bottom: 32px; opacity: 0.78;">Die aufgerufene Adresse existiert nicht oder ist noch nicht veröffentlicht.</p>
-        <a href="/" class="btn trigger-aperture">Zurück zur Startseite</a>
-    </main>
-    <?php
+    echo '<main class="cms-page-content">';
+    echo renderPageTree($def['tree'], ['title' => $def['title'], 'slug' => $def['slug']]);
+    echo '</main>';
     include __DIR__ . '/footer.php';
+}
+
+/**
+ * Rückwärtskompatibler Wrapper für die 404-Fehlerseite.
+ */
+function renderCms404Page(?PDO $pdo = null): void
+{
+    $conn = ($pdo instanceof PDO)
+        ? $pdo
+        : (($GLOBALS['pdo'] ?? null) instanceof PDO ? $GLOBALS['pdo'] : null);
+    renderCmsSystemPage($conn, '404', 404);
 }

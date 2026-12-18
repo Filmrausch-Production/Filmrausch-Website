@@ -52,4 +52,6 @@ Options -Indexes
     ExpiresByType text/javascript "access plus 1 week"
 </IfModule>
 
-ErrorDocument 404 /page.php
+ErrorDocument 403 /page.php?error=403
+ErrorDocument 404 /page.php?error=404
+ErrorDocument 500 /error_500.html

@@ -3,6 +3,7 @@
 
 require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/helpers.php';
+require_once __DIR__ . '/../includes/cms_page_loader.php';
 require_once __DIR__ . '/auth.php';
 
 /** @var PDO|null $pdo */
@@ -117,6 +118,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $existingStmt->execute([$page_id]);
             $existingRaw  = $existingStmt->fetchColumn();
             $settingsArr  = $existingRaw ? (json_decode($existingRaw, true) ?: []) : [];
+            $isSystemPage = !empty($settingsArr['system_role']);
+            if ($isSystemPage) {
+                $seoPayload['noindex'] = 1;
+                $show_in_navbar        = 0;
+                $parent_id             = null;
+            }
             $settingsArr['use_frames']         = $use_frames;
             $settingsArr['hide_navbar_on_top'] = $hide_navbar_on_top;
             $settingsArr['seo']                = $seoPayload;
@@ -176,8 +183,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 // === AJAX HANDLER: SEITE LÖSCHEN (POST) ===
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'delete_page') {
     header('Content-Type: application/json; charset=utf-8');
-    $pdo->prepare("DELETE FROM pages WHERE id = ?")->execute([(int)($_POST['id'] ?? 0)]);
+    $delId = (int)($_POST['id'] ?? 0);
+    $chk   = $pdo->prepare("SELECT settings_json FROM pages WHERE id = ? LIMIT 1");
+    $chk->execute([$delId]);
+    $rawS = $chk->fetchColumn();
+    $arrS = $rawS ? json_decode((string)$rawS, true) : [];
+    if (is_array($arrS) && !empty($arrS['system_role'])) {
+        echo json_encode(['success' => false, 'message' => 'Technische Systemseiten können nicht gelöscht werden.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $pdo->prepare("DELETE FROM pages WHERE id = ?")->execute([$delId]);
     echo json_encode(['success' => true]);
+    exit;
+}
+
+// === AJAX HANDLER: WARTUNGSMODUS UMSCHALTEN (POST) ===
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'toggle_maintenance_mode') {
+    header('Content-Type: application/json; charset=utf-8');
+    $current = isSiteMaintenanceModeActive($pdo) ? 1 : 0;
+    $nextVal = $current ? '0' : '1';
+    try {
+        $chk = $pdo->prepare("SELECT COUNT(*) FROM site_content WHERE section_key = 'site_maintenance_mode'");
+        $chk->execute();
+        if ((int)$chk->fetchColumn() > 0) {
+            $pdo->prepare("UPDATE site_content SET content_value = ? WHERE section_key = 'site_maintenance_mode'")->execute([$nextVal]);
+        } else {
+            $pdo->prepare("INSERT INTO site_content (section_key, content_value) VALUES ('site_maintenance_mode', ?)")->execute([$nextVal]);
+        }
+        echo json_encode(['success' => true, 'active' => $nextVal === '1'], JSON_UNESCAPED_UNICODE);
+    } catch (PDOException $e) {
+        echo json_encode(['success' => false, 'message' => 'Datenbankfehler beim Umschalten des Wartungsmodus.'], JSON_UNESCAPED_UNICODE);
+    }
     exit;
 }
 
@@ -233,8 +269,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     exit;
 }
 
-// Alle Seiten laden und als Baumstruktur (Hierarchie) sortieren
-$all_pages = $pdo->query("SELECT * FROM pages ORDER BY title ASC")->fetchAll(PDO::FETCH_ASSOC);
+// Sicherstellen, dass alle technischen Systemseiten (404, 403, 500, Wartung) existieren
+ensureCmsSystemPagesExist($pdo);
+$maintenance_active = isSiteMaintenanceModeActive($pdo);
+$system_page_defs   = getCmsSystemPageDefinitions();
+
+// Alle Seiten laden und sauber in Inhaltsseiten vs. technische Systemseiten aufteilen
+$all_pages_raw = $pdo->query("SELECT * FROM pages ORDER BY title ASC")->fetchAll(PDO::FETCH_ASSOC);
+$content_pages = [];
+$system_pages  = [];
+$roleOrder     = ['404' => 1, '403' => 2, '500' => 3, 'maintenance' => 4];
+
+foreach ($all_pages_raw as $pgRow) {
+    $sArr = !empty($pgRow['settings_json']) ? json_decode((string)$pgRow['settings_json'], true) : [];
+    $role = (is_array($sArr) && !empty($sArr['system_role'])) ? (string)$sArr['system_role'] : '';
+    if ($role !== '') {
+        $pgRow['system_role'] = $role;
+        $system_pages[]       = $pgRow;
+    } else {
+        $content_pages[] = $pgRow;
+    }
+}
+
+usort($system_pages, static function ($a, $b) use ($roleOrder) {
+    $oa = $roleOrder[$a['system_role']] ?? 99;
+    $ob = $roleOrder[$b['system_role']] ?? 99;
+    return $oa <=> $ob;
+});
 
 function buildPageTree($elements, $parentId = null, $prefix = '')
 {
@@ -252,7 +313,7 @@ function buildPageTree($elements, $parentId = null, $prefix = '')
     return $branch;
 }
 
-$pages_tree           = buildPageTree($all_pages);
+$pages_tree           = buildPageTree($content_pages);
 $pages_tree_for_modal = $pages_tree;
 
 include 'includes/admin_header.php';
@@ -333,7 +394,104 @@ include 'includes/admin_header.php';
             <p class="empty-state-text">Noch keine Seiten vorhanden.</p>
         <?php endif; ?>
     </div>
+
+    <!-- EINKLAPPBARE SEKTION: TECHNISCHE & SYSTEM-SEITEN -->
+    <div class="card mt-30" style="padding: 0; overflow: hidden;">
+        <details id="systemPagesDetails" <?php echo $maintenance_active ? 'open' : ''; ?>>
+            <summary style="list-style: none; cursor: pointer; padding: 18px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; user-select: none;">
+                <div>
+                    <strong style="color: var(--gold); font-size: 0.98rem; letter-spacing: 0.02em;">Technische &amp; System-Seiten (<?php echo count($system_pages); ?>)</strong>
+                    <p class="td-muted" style="margin: 4px 0 0; font-size: 0.84rem;">Fehlerseiten (404, 403, 500) und Wartungsseite frei im Page Builder gestalten. Immer automatisch noindex.</p>
+                </div>
+                <span class="admin-badge <?php echo $maintenance_active ? 'admin-badge-gold' : 'admin-badge-draft'; ?>" id="maintenanceHeaderBadge">
+                    <?php echo $maintenance_active ? 'Wartungsmodus: Aktiv' : 'Aufklappen'; ?>
+                </span>
+            </summary>
+
+            <div style="padding: 0 24px 24px; border-top: 1px solid rgba(255,255,255,0.08);">
+                <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 0;">
+                    <div>
+                        <strong style="font-size: 0.92rem; color: var(--white);">Globaler Wartungsmodus</strong>
+                        <p class="td-muted" style="margin: 3px 0 0; font-size: 0.82rem;">Wenn aktiv, sehen normale Besucher automatisch die Wartungsseite (HTTP 503). Eingeloggte Admins sehen weiterhin die normale Website.</p>
+                    </div>
+                    <button type="button"
+                            id="maintenanceToggleBtn"
+                            class="<?php echo $maintenance_active ? 'admin-btn' : 'admin-btn-outline'; ?> admin-btn-small"
+                            onclick="toggleSiteMaintenanceMode()">
+                        <?php echo $maintenance_active ? 'Wartungsmodus deaktivieren' : 'Wartungsmodus aktivieren'; ?>
+                    </button>
+                </div>
+
+                <?php if (count($system_pages) > 0): ?>
+                    <div class="table-responsive">
+                        <table class="admin-table">
+                            <thead>
+                                <tr>
+                                    <th>Rolle</th>
+                                    <th>Titel</th>
+                                    <th>Zweck</th>
+                                    <th class="td-right">Aktionen</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php foreach ($system_pages as $sp):
+                                    $spRole = (string)$sp['system_role'];
+                                    $spDef  = $system_page_defs[$spRole] ?? null;
+                                    $spBadge = ($spRole === 'maintenance') ? '503 · Wartung' : ('HTTP ' . strtoupper($spRole));
+                                    $spDesc  = $spDef ? $spDef['description'] : 'Technische Systemseite';
+                                ?>
+                                    <tr class="clickable-row" onclick="window.location.href='edit_page.php?id=<?php echo (int)$sp['id']; ?>'">
+                                        <td>
+                                            <span class="admin-badge admin-badge-gold"><?php echo htmlspecialchars($spBadge, ENT_QUOTES, 'UTF-8'); ?></span>
+                                        </td>
+                                        <td class="td-bold"><?php echo htmlspecialchars((string)$sp['title'], ENT_QUOTES, 'UTF-8'); ?></td>
+                                        <td class="td-muted" style="font-size: 0.85rem;"><?php echo htmlspecialchars($spDesc, ENT_QUOTES, 'UTF-8'); ?></td>
+                                        <td class="actions td-right">
+                                            <div class="table-action-group">
+                                                <a href="edit_page.php?id=<?php echo (int)$sp['id']; ?>" class="admin-btn-outline admin-btn-small" onclick="event.stopPropagation();">Im Builder bearbeiten</a>
+                                                <a href="edit_page.php?id=<?php echo (int)$sp['id']; ?>&amp;preview=1" class="admin-btn-outline admin-btn-small" onclick="event.stopPropagation();">Vorschau</a>
+                                                <button type="button" class="admin-btn-outline admin-btn-small" onclick="event.stopPropagation(); openUnifiedPageModal(<?php echo (int)$sp['id']; ?>)">Einstellungen</button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                <?php endif; ?>
+            </div>
+        </details>
+    </div>
 </div>
+
+<script>
+async function toggleSiteMaintenanceMode() {
+    const btn = document.getElementById('maintenanceToggleBtn');
+    const badge = document.getElementById('maintenanceHeaderBadge');
+    if (btn) btn.disabled = true;
+    try {
+        const fd = new FormData();
+        fd.append('action', 'toggle_maintenance_mode');
+        const resp = await fetch('manage_pages.php', { method: 'POST', body: fd });
+        const data = await resp.json();
+        if (data && data.success) {
+            const active = Boolean(data.active);
+            if (btn) {
+                btn.className = (active ? 'admin-btn' : 'admin-btn-outline') + ' admin-btn-small';
+                btn.textContent = active ? 'Wartungsmodus deaktivieren' : 'Wartungsmodus aktivieren';
+            }
+            if (badge) {
+                badge.className = 'admin-badge ' + (active ? 'admin-badge-gold' : 'admin-badge-draft');
+                badge.textContent = active ? 'Wartungsmodus: Aktiv' : 'Aufklappen';
+            }
+        }
+    } catch (e) {
+        console.error(e);
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+</script>
 
 <?php include 'includes/page_settings_modal.php'; ?>
 <script src="<?php echo htmlspecialchars(asset_url('assets/js/pages.js', '../'), ENT_QUOTES, 'UTF-8'); ?>"></script>
