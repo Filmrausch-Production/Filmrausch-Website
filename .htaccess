@@ -6,11 +6,14 @@ Options -Indexes
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
-    # Dauerhafte HTTPS-Weiterleitung (301) für den Produktivbetrieb (localhost bleibt ausgenommen)
+    # Kanonische 301-Weiterleitung auf https://www.filmrausch-production.com (jeweils 1 Hop, localhost ausgenommen)
     RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:\d+)?$ [NC]
     RewriteCond %{HTTPS} !=on
     RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
-    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+    RewriteRule ^ https://www.filmrausch-production.com%{REQUEST_URI} [R=301,L]
+
+    RewriteCond %{HTTP_HOST} ^filmrausch-production\.com$ [NC]
+    RewriteRule ^ https://www.filmrausch-production.com%{REQUEST_URI} [R=301,L]
 
     # Versteckte Dateien (.git, .env, .htaccess) sowie interne PHP-Include-Ordner schützen
     RewriteRule (^|/)\. - [F,L]
