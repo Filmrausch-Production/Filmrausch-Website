@@ -11,6 +11,11 @@
 .admin-sidebar {
   width: 250px;
   flex-shrink: 0;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  align-self: flex-start;
+  overflow-y: auto;
   background: rgba(5, 8, 12, 0.65);
   border-right: 1px solid rgba(223, 202, 155, 0.14);
   padding: 24px 16px;
