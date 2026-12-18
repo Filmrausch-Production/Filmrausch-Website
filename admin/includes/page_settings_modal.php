@@ -38,6 +38,12 @@ if (!isset($pages_tree_for_modal) || !is_array($pages_tree_for_modal)) {
                     </div>
                 </div>
 
+                <div class="admin-form-group" style="margin-top: 14px;">
+                    <label class="admin-label" for="upfDescription">Seitenbeschreibung (optional)</label>
+                    <textarea name="description" id="upfDescription" class="admin-input" rows="3" placeholder="Kurze Beschreibung dieser Seite – kann im Builder über Magic Link ({{page.description}}) eingebunden werden." oninput="updateSeoSerpPreview()"></textarea>
+                    <small class="form-help-text">Dient als Seiten-Kurztext für Magic Links (<code>{{page.description}}</code>) und als automatischer Fallback, falls keine eigene SEO-Meta-Beschreibung gepflegt ist.</small>
+                </div>
+
                 <div class="admin-form-group">
                     <label class="admin-label" for="upfParent">Übergeordnete Seite (Verzeichnis)</label>
                     <select name="parent_id" id="upfParent" class="admin-input">

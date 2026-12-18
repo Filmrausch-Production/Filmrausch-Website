@@ -22,7 +22,7 @@ $page               = null;
 $tree               = [];
 $use_frames         = false;
 $hide_navbar_on_top = false;
-$pageContext        = ['title' => 'Vorschau', 'slug' => ''];
+$pageContext        = ['title' => 'Vorschau', 'slug' => '', 'description' => ''];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tree_json'])) {
     // 1. Sofort-Vorschau direkt aus dem Page Builder (inkl. noch ungespeicherter Änderungen!)
@@ -34,9 +34,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tree_json'])) {
     }
 
     if ($page) {
+        $pSettings   = !empty($page['settings_json']) ? (json_decode((string)$page['settings_json'], true) ?: []) : [];
         $pageContext = [
-            'title' => (string)($page['title'] ?? ''),
-            'slug'  => (string)($page['slug'] ?? ''),
+            'title'       => (string)($page['title'] ?? ''),
+            'slug'        => (string)($page['slug'] ?? ''),
+            'description' => (string)($pSettings['description'] ?? ''),
         ];
     }
 
@@ -63,13 +65,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tree_json'])) {
     }
 
     if ($page) {
-        $pageContext = [
-            'title' => (string)($page['title'] ?? ''),
-            'slug'  => (string)($page['slug'] ?? ''),
-        ];
-        $decodedTree     = !empty($page['content_json']) ? json_decode($page['content_json'], true) : [];
-        $tree            = is_array($decodedTree) ? $decodedTree : [];
         $decodedSettings    = !empty($page['settings_json']) ? json_decode($page['settings_json'], true) : [];
+        $pageContext = [
+            'title'       => (string)($page['title'] ?? ''),
+            'slug'        => (string)($page['slug'] ?? ''),
+            'description' => (string)($decodedSettings['description'] ?? ''),
+        ];
+        $decodedTree        = !empty($page['content_json']) ? json_decode($page['content_json'], true) : [];
+        $tree               = is_array($decodedTree) ? $decodedTree : [];
         $use_frames         = !empty($decodedSettings['use_frames']);
         $hide_navbar_on_top = !empty($decodedSettings['hide_navbar_on_top']);
     }

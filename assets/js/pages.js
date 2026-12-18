@@ -5,6 +5,7 @@
   const form = document.getElementById("unifiedPageForm");
   const titleInput = document.getElementById("upfTitle");
   const slugInput = document.getElementById("upfSlug");
+  const descInput = document.getElementById("upfDescription");
   const parentSelect = document.getElementById("upfParent");
   const visibleInput = document.getElementById("upfVisible");
   const useFramesInput = document.getElementById("upfUseFrames");
@@ -116,6 +117,7 @@
 
     const rawTitle = (titleInput?.value || "").trim();
     const rawSlug = (slugInput?.value || "").trim();
+    const rawPageDesc = (descInput?.value || "").trim();
     const rawMetaTitle = (seoTitleInput?.value || "").trim();
     const rawMetaDesc = (seoDescInput?.value || "").trim();
 
@@ -126,6 +128,7 @@
         : "Filmrausch Production | Cinematic Storytelling");
     const effectiveDesc =
       rawMetaDesc ||
+      rawPageDesc ||
       "Filmrausch Production aus Rostock – Experimental, Cinematic Storytelling für Kultur, Event, Imagefilm und Dokumentarfilm.";
 
     if (serpUrl) {
@@ -207,6 +210,7 @@
 
     if (id === "new") {
       pageIdInput.value = "";
+      if (descInput) descInput.value = "";
       parentSelect.value = "";
       visibleInput.checked = false;
       useFramesInput.checked = false;
@@ -251,6 +255,7 @@
         pageIdInput.value = d.id;
         titleInput.value = d.title || "";
         slugInput.value = d.slug || "";
+        if (descInput) descInput.value = settings.description || "";
         parentSelect.value = d.parent_id || "";
         visibleInput.checked = Number(d.is_visible) === 1;
         useFramesInput.checked = Number(settings.use_frames) === 1;

@@ -16,15 +16,20 @@ if (!$data || !is_array($data)) {
     exit;
 }
 
-// 1. Optionalen Seiten-Kontext ({{page.title}}, {{page.slug}}) für die Vorschau auflösen
+// 1. Optionalen Seiten-Kontext ({{page.title}}, {{page.description}}, {{page.slug}}) für die Vorschau auflösen
 $page_context = [];
 $page_id      = isset($data['page_id']) ? (int)$data['page_id'] : 0;
 if ($page_id > 0 && isset($pdo) && $pdo instanceof PDO) {
-    $stmt = $pdo->prepare('SELECT title, slug FROM pages WHERE id = ? LIMIT 1');
+    $stmt = $pdo->prepare('SELECT title, slug, settings_json FROM pages WHERE id = ? LIMIT 1');
     $stmt->execute([$page_id]);
     $pageRow = $stmt->fetch(PDO::FETCH_ASSOC);
     if ($pageRow) {
-        $page_context = $pageRow;
+        $pSettings    = !empty($pageRow['settings_json']) ? (json_decode((string)$pageRow['settings_json'], true) ?: []) : [];
+        $page_context = [
+            'title'       => (string)($pageRow['title'] ?? ''),
+            'slug'        => (string)($pageRow['slug'] ?? ''),
+            'description' => (string)($pSettings['description'] ?? ''),
+        ];
     }
 }
 

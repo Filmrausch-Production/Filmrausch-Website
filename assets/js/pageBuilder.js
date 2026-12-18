@@ -30,6 +30,7 @@ const MAGIC_LINK_FIELD_TYPES = [
 
 const GLOBAL_MAGIC_LINK_OPTIONS = Object.freeze({
   "{{page.title}}": "Seite: Titel",
+  "{{page.description}}": "Seite: Beschreibung",
   "{{page.slug}}": "Seite: URL-Slug",
 });
 

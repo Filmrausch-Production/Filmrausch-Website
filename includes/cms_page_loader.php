@@ -310,14 +310,18 @@ function renderCmsPageBySlug(?PDO $pdo, string $slug, bool $allowAdminDraft = tr
     $hide_navbar_on_top = !empty($settings['hide_navbar_on_top']);
 
     $pageContext = [
-        'title' => (string)($page['title'] ?? ''),
-        'slug'  => (string)($page['slug'] ?? ''),
+        'title'       => (string)($page['title'] ?? ''),
+        'slug'        => (string)($page['slug'] ?? ''),
+        'description' => (string)($settings['description'] ?? ''),
     ];
 
     $is_home             = $use_frames;
     $page_title_override = $pageContext['title'];
     $base_path           = '/';
     $page_seo            = (isset($settings['seo']) && is_array($settings['seo'])) ? $settings['seo'] : [];
+    if (empty($page_seo['meta_description']) && $pageContext['description'] !== '') {
+        $page_seo['meta_description'] = $pageContext['description'];
+    }
     $page_seo['canonical_path'] = ($pageContext['slug'] === 'home') ? '/' : ('/' . ltrim($pageContext['slug'], '/'));
 
     if ($isAdminView || !empty($settings['system_role'])) {
@@ -373,8 +377,9 @@ function renderCmsSystemPage(?PDO $pdo, string $role = '404', int $httpCode = 40
         $cms_current_page_id           = (int)$page['id'];
 
         $pageContext = [
-            'title' => $page_title_override,
-            'slug'  => (string)($page['slug'] ?? $def['slug']),
+            'title'       => $page_title_override,
+            'slug'        => (string)($page['slug'] ?? $def['slug']),
+            'description' => (string)($settings['description'] ?? $def['description']),
         ];
 
         include __DIR__ . '/header.php';

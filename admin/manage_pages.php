@@ -60,6 +60,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     header('Content-Type: application/json; charset=utf-8');
     $title      = trim($_POST['title'] ?? '');
     $slug       = trim($_POST['slug'] ?? '');
+    $description = trim((string)($_POST['description'] ?? ''));
     $is_visible        = isset($_POST['is_visible']) ? 1 : 0;
     $use_frames        = isset($_POST['use_frames']) ? 1 : 0;
     $hide_navbar_on_top = isset($_POST['hide_navbar_on_top']) ? 1 : 0;
@@ -124,6 +125,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 $show_in_navbar        = 0;
                 $parent_id             = null;
             }
+            $settingsArr['description']        = $description;
             $settingsArr['use_frames']         = $use_frames;
             $settingsArr['hide_navbar_on_top'] = $hide_navbar_on_top;
             $settingsArr['seo']                = $seoPayload;
@@ -134,6 +136,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $savedId = $page_id;
         } else {
             $settingsJson = json_encode([
+                'description'        => $description,
                 'use_frames'         => $use_frames,
                 'hide_navbar_on_top' => $hide_navbar_on_top,
                 'seo'                => $seoPayload,
@@ -168,6 +171,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 'id'                 => $savedId,
                 'title'              => $title,
                 'slug'               => $slug,
+                'description'        => $description,
                 'is_visible'         => $is_visible,
                 'use_frames'         => $use_frames,
                 'hide_navbar_on_top' => $hide_navbar_on_top,
