@@ -386,6 +386,14 @@ function renderCmsPageBySlug(?PDO $pdo, string $slug, bool $allowAdminDraft = tr
     $cms_current_page_id = (int)$page['id'];
     $cms_is_draft_view   = $isAdminView;
 
+    // Anonyme, cookie-freie Besucher-Statistik für reguläre öffentliche Seitenaufrufe
+    if (!$isAdmin && !$isAdminView && empty($settings['system_role']) && empty($GLOBALS['fr_snapshot_render_mode'])) {
+        if (is_file(__DIR__ . '/analytics.php')) {
+            require_once __DIR__ . '/analytics.php';
+            frTrackPageView($pdo, $pageContext['slug']);
+        }
+    }
+
     include __DIR__ . '/header.php';
 
     echo '<main class="cms-page-content">';

@@ -800,7 +800,7 @@ async function loadMedia() {
   }
 }
 
-function uploadSingleMediaXhr(file, keepOriginal, projectId, onProgress) {
+function uploadSingleMediaXhr(file, keepOriginal, convertWebp, projectId, onProgress) {
   return new Promise((resolve) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", "api_media.php", true);
@@ -830,6 +830,7 @@ function uploadSingleMediaXhr(file, keepOriginal, projectId, onProgress) {
     fd.append("action", "upload");
     fd.append("file", file);
     if (keepOriginal) fd.append("keep_original", "1");
+    if (convertWebp && !keepOriginal) fd.append("convert_webp", "1");
     if (projectId) fd.append("project_id", String(projectId));
     xhr.send(fd);
   });
@@ -843,6 +844,7 @@ async function processMediaFileList(fileList) {
   const progWrap = document.getElementById("mediaUploadProgress");
   const progBar = document.getElementById("mediaUploadProgressBar");
   const keepOriginal = Boolean(document.getElementById("mediaKeepOriginal")?.checked);
+  const convertWebp = Boolean(document.getElementById("mediaConvertWebp")?.checked);
   const activeProjFilter = mediaFilterState.project || "all";
   const autoProjectId = activeProjFilter !== "all" && activeProjFilter !== "none" ? Number(activeProjFilter) : null;
 
@@ -857,7 +859,7 @@ async function processMediaFileList(fileList) {
     if (uploadLabel) {
       uploadLabel.innerText = `Lädt hoch (${i + 1} von ${files.length}): ${file.name}…`;
     }
-    const result = await uploadSingleMediaXhr(file, keepOriginal, autoProjectId, (ratio) => {
+    const result = await uploadSingleMediaXhr(file, keepOriginal, convertWebp, autoProjectId, (ratio) => {
       const totalPct = Math.round(((i + ratio) / files.length) * 100);
       if (progBar) progBar.style.width = totalPct + "%";
     });

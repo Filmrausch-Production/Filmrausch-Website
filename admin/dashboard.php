@@ -4,6 +4,7 @@ require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/maintenance.php';
 require_once __DIR__ . '/../includes/alerts.php';
+require_once __DIR__ . '/../includes/analytics.php';
 require_once __DIR__ . '/../includes/cms_page_loader.php';
 
 /** @var PDO|null $pdo */
@@ -146,6 +147,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['dash_action'])) {
         exit;
     }
 
+    if ($act === 'reset_analytics' && $pdo instanceof PDO) {
+        try {
+            frEnsureAnalyticsTable($pdo);
+            $pdo->exec("TRUNCATE TABLE page_analytics_daily");
+            echo json_encode(['success' => true]);
+        } catch (\Throwable $e) {
+            echo json_encode(['success' => false, 'message' => 'Statistik konnte nicht zurückgesetzt werden.']);
+        }
+        exit;
+    }
+
     echo json_encode(['success' => false, 'message' => 'Unbekannte Aktion.']);
     exit;
 }
@@ -205,6 +217,10 @@ if ($pdo instanceof PDO) {
 $maintCfg   = frGetMaintenanceConfig();
 $alertsCfg  = frGetAlertsConfig();
 $events     = frGetRecentServiceEvents(8);
+$analytics  = frGetAnalyticsSummary($pdo);
+$totalDev30 = max(1, (int)$analytics['devices']['desktop'] + (int)$analytics['devices']['mobile'] + (int)$analytics['devices']['tablet']);
+$mobilePct  = (int)round((((int)$analytics['devices']['mobile'] + (int)$analytics['devices']['tablet']) / $totalDev30) * 100);
+$desktopPct = ($analytics['last30'] > 0) ? (100 - $mobilePct) : 0;
 
 $homeSnapPath  = frMaintenanceCacheDir() . DIRECTORY_SEPARATOR . 'index_backup.html';
 $maintSnapPath = frMaintenanceCacheDir() . DIRECTORY_SEPARATOR . 'maintenance_snapshot.html';
@@ -261,6 +277,90 @@ include 'includes/admin_header.php';
         <div class="stat-card">
             <span class="stat-value"><?php echo $unreadInquiries; ?></span>
             <span class="stat-label">Ungelesene Kontaktanfragen</span>
+        </div>
+    </div>
+
+    <!-- BESUCHER-STATISTIK (100 % LOKAL & DSGVO-FREI, OHNE COOKIES) -->
+    <div class="card mt-30">
+        <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px;">
+            <div>
+                <h2 style="font-size: 1.15rem; color: var(--gold); margin: 0;">Besucher-Statistik (30 Tage)</h2>
+                <p class="td-muted" style="margin: 4px 0 0; font-size: 0.85rem;">100 % lokal &amp; DSGVO-frei – ohne Cookies, ohne IP-Speicherung, ohne Bots und ohne Admin-Aufrufe.</p>
+            </div>
+            <button type="button" class="admin-btn-outline admin-btn-small" onclick="dashResetAnalytics()">Statistik zurücksetzen</button>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 20px;">
+            <div style="padding: 14px 16px; border-radius: 8px; background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.07);">
+                <div style="font-size: 1.5rem; font-weight: 700; color: var(--gold);"><?php echo (int)$analytics['today']; ?></div>
+                <div class="td-muted" style="font-size: 0.8rem;">Aufrufe heute</div>
+            </div>
+            <div style="padding: 14px 16px; border-radius: 8px; background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.07);">
+                <div style="font-size: 1.5rem; font-weight: 700; color: var(--white);"><?php echo (int)$analytics['last7']; ?></div>
+                <div class="td-muted" style="font-size: 0.8rem;">Letzte 7 Tage</div>
+            </div>
+            <div style="padding: 14px 16px; border-radius: 8px; background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.07);">
+                <div style="font-size: 1.5rem; font-weight: 700; color: var(--white);"><?php echo (int)$analytics['last30']; ?></div>
+                <div class="td-muted" style="font-size: 0.8rem;">Letzte 30 Tage</div>
+            </div>
+            <div style="padding: 14px 16px; border-radius: 8px; background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.07);">
+                <div style="font-size: 1.5rem; font-weight: 700; color: var(--white);"><?php echo $analytics['last30'] > 0 ? ($mobilePct . '% / ' . $desktopPct . '%') : '—'; ?></div>
+                <div class="td-muted" style="font-size: 0.8rem;">Mobil / Desktop</div>
+            </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px;">
+            <div>
+                <strong style="font-size: 0.86rem; color: rgba(255,255,255,0.8); display: block; margin-bottom: 10px;">Top-Seiten (30 Tage)</strong>
+                <?php if (!empty($analytics['top_pages'])):
+                    $maxPgViews = max(1, (int)$analytics['top_pages'][0]['cnt']);
+                ?>
+                    <div style="display: flex; flex-direction: column; gap: 8px;">
+                        <?php foreach ($analytics['top_pages'] as $tp):
+                            $pct = max(4, (int)round(((int)$tp['cnt'] / $maxPgViews) * 100));
+                            $lbl = ((string)$tp['page_slug'] === 'home') ? '/ (Startseite)' : ('/' . (string)$tp['page_slug']);
+                        ?>
+                            <div>
+                                <div style="display:flex;justify-content:space-between;font-size:0.84rem;margin-bottom:3px;">
+                                    <span><?php echo htmlspecialchars($lbl, ENT_QUOTES, 'UTF-8'); ?></span>
+                                    <span class="td-muted"><?php echo (int)$tp['cnt']; ?></span>
+                                </div>
+                                <div style="height:5px;border-radius:999px;background:rgba(255,255,255,0.06);overflow:hidden;">
+                                    <div style="height:100%;width:<?php echo $pct; ?>%;background:var(--gold);"></div>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                <?php else: ?>
+                    <p class="td-muted" style="font-size: 0.84rem;">Noch keine öffentlichen Seitenaufrufe erfasst.</p>
+                <?php endif; ?>
+            </div>
+
+            <div>
+                <strong style="font-size: 0.86rem; color: rgba(255,255,255,0.8); display: block; margin-bottom: 10px;">Herkunft / Referrer (30 Tage)</strong>
+                <?php if (!empty($analytics['top_refs'])):
+                    $maxRefViews = max(1, (int)$analytics['top_refs'][0]['cnt']);
+                ?>
+                    <div style="display: flex; flex-direction: column; gap: 8px;">
+                        <?php foreach ($analytics['top_refs'] as $tr):
+                            $pct = max(4, (int)round(((int)$tr['cnt'] / $maxRefViews) * 100));
+                            $lbl = ((string)$tr['referrer_host'] === 'direct') ? 'Direktaufruf' : (string)$tr['referrer_host'];
+                        ?>
+                            <div>
+                                <div style="display:flex;justify-content:space-between;font-size:0.84rem;margin-bottom:3px;">
+                                    <span><?php echo htmlspecialchars($lbl, ENT_QUOTES, 'UTF-8'); ?></span>
+                                    <span class="td-muted"><?php echo (int)$tr['cnt']; ?></span>
+                                </div>
+                                <div style="height:5px;border-radius:999px;background:rgba(255,255,255,0.06);overflow:hidden;">
+                                    <div style="height:100%;width:<?php echo $pct; ?>%;background:rgba(223,202,155,0.65);"></div>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                <?php else: ?>
+                    <p class="td-muted" style="font-size: 0.84rem;">Noch keine Referrer-Daten vorhanden.</p>
+                <?php endif; ?>
+            </div>
         </div>
     </div>
 
@@ -616,6 +716,23 @@ async function dashSendTestAlert() {
     if (fb) fb.textContent = 'Sende Test-E-Mail…';
     const data = await dashPost({ dash_action: 'send_test_alert' });
     if (fb) fb.textContent = data?.message || '';
+}
+
+function dashResetAnalytics() {
+    const run = async () => {
+        const data = await dashPost({ dash_action: 'reset_analytics' });
+        if (data && data.success) window.location.reload();
+    };
+    if (window.FilmrauschGuard?.confirmAction) {
+        window.FilmrauschGuard.confirmAction({
+            title: 'Besucher-Statistik zurücksetzen',
+            message: 'Möchtest du alle bisher gesammelten Seitenaufrufe auf 0 zurücksetzen?',
+            confirmLabel: 'Zurücksetzen',
+            onConfirm: run
+        });
+    } else {
+        run();
+    }
 }
 </script>
 

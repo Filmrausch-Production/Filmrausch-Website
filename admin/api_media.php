@@ -126,9 +126,10 @@ function sanitizeSvgContent(string $svg): string
 }
 
 /**
- * Optimiert große JPG/PNG/WEBP-Bilder optional per GD auf max. 2560 px Kantenlänge und Web-Kompression.
+ * Optimiert große JPG/PNG/WEBP-Bilder optional per GD auf max. 2560 px Kantenlänge und Web-Kompression
+ * sowie optional automatische Konvertierung in platzsparendes WebP (inkl. voller Alpha-Transparenz).
  */
-function optimizeUploadedImage(string $destPath, string $mime, int $maxDim = 2560): bool
+function optimizeUploadedImage(string &$destPath, string &$filename, string &$mime, int $maxDim = 2560, bool $convertToWebp = false): bool
 {
     if (!extension_loaded('gd')) {
         return false;
@@ -141,8 +142,12 @@ function optimizeUploadedImage(string $destPath, string $mime, int $maxDim = 256
     $origH    = (int)$info[1];
     $origSize = (int)(@filesize($destPath) ?: 0);
 
-    // Kleine Bilder (< 2560 px und < 350 KB) nicht unnötig neu komprimieren
-    if ($origW <= $maxDim && $origH <= $maxDim && $origSize > 0 && $origSize < 350 * 1024) {
+    $wantWebp = $convertToWebp
+        && function_exists('imagewebp')
+        && in_array($mime, ['image/jpeg', 'image/png'], true);
+
+    // Kleine Bilder (< 2560 px und < 350 KB) ohne WebP-Konvertierung nicht unnötig neu komprimieren
+    if (!$wantWebp && $origW <= $maxDim && $origH <= $maxDim && $origSize > 0 && $origSize < 350 * 1024) {
         return false;
     }
 
@@ -201,7 +206,7 @@ function optimizeUploadedImage(string $destPath, string $mime, int $maxDim = 256
     }
 
     $dstImg = imagecreatetruecolor($targetW, $targetH);
-    if ($mime === 'image/png' || $mime === 'image/webp') {
+    if ($mime === 'image/png' || $mime === 'image/webp' || $wantWebp) {
         imagealphablending($dstImg, false);
         imagesavealpha($dstImg, true);
         $transparent = imagecolorallocatealpha($dstImg, 0, 0, 0, 127);
@@ -211,7 +216,9 @@ function optimizeUploadedImage(string $destPath, string $mime, int $maxDim = 256
 
     $tmpOut = $destPath . '.opt';
     $saved  = false;
-    if ($mime === 'image/jpeg') {
+    if ($wantWebp) {
+        $saved = @imagewebp($dstImg, $tmpOut, 84);
+    } elseif ($mime === 'image/jpeg') {
         $saved = @imagejpeg($dstImg, $tmpOut, 85);
     } elseif ($mime === 'image/png') {
         $saved = @imagepng($dstImg, $tmpOut, 7);
@@ -228,6 +235,19 @@ function optimizeUploadedImage(string $destPath, string $mime, int $maxDim = 256
     if ($saved && is_file($tmpOut)) {
         $newSize = (int)(@filesize($tmpOut) ?: 0);
         if ($resized || ($newSize > 0 && $newSize < $origSize)) {
+            if ($wantWebp) {
+                $newFilename = preg_replace('/\.[^.]+$/', '.webp', $filename);
+                $newDestPath = dirname($destPath) . DIRECTORY_SEPARATOR . $newFilename;
+                if (@rename($tmpOut, $newDestPath)) {
+                    @unlink($destPath);
+                    $destPath = $newDestPath;
+                    $filename = (string)$newFilename;
+                    $mime     = 'image/webp';
+                    return true;
+                }
+                @unlink($tmpOut);
+                return false;
+            }
             @rename($tmpOut, $destPath);
             return true;
         }
@@ -364,12 +384,13 @@ if ($action === 'upload' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $optimized    = false;
     $keepOriginal = !empty($_POST['keep_original']);
+    $convertWebp  = !empty($_POST['convert_webp']);
 
     if ($detectedMime === 'image/svg+xml') {
         $rawSvg = (string)@file_get_contents($destPath);
         @file_put_contents($destPath, sanitizeSvgContent($rawSvg));
     } elseif ($mediaType === 'image' && !$keepOriginal && in_array($detectedMime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
-        $optimized = optimizeUploadedImage($destPath, $detectedMime, 2560);
+        $optimized = optimizeUploadedImage($destPath, $filename, $detectedMime, 2560, $convertWebp);
     }
 
     $fileSize = (int)(@filesize($destPath) ?: 0);

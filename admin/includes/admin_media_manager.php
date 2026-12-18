@@ -90,6 +90,10 @@ define('FILMRAUSCH_MEDIA_MODAL_INCLUDED', true);
                         <input type="checkbox" id="mediaKeepOriginal" class="admin-toggle-checkbox">
                         <span>Original behalten (keine automatische Web-Optimierung)</span>
                     </label>
+                    <label class="admin-toggle-label" style="margin-left: 16px;" title="Konvertiert hochgeladene JPG- und PNG-Bilder automatisch ins platzsparende WebP-Format (inkl. Transparenz)">
+                        <input type="checkbox" id="mediaConvertWebp" class="admin-toggle-checkbox" checked>
+                        <span>Als WebP optimieren (spart 40–65 % Dateigröße)</span>
+                    </label>
                 </div>
 
                 <div class="media-footer">
