@@ -21,6 +21,27 @@ if ($errorParam === '500') {
 
 $requestedSlug = trim((string)($_GET['slug'] ?? ''), "/ \t\n\r\0\x0B");
 
-if ($requestedSlug === '' || !renderCmsPageBySlug($pdo, $requestedSlug, true)) {
-    renderCms404Page($pdo);
+if ($requestedSlug !== '' && renderCmsPageBySlug($pdo, $requestedSlug, true)) {
+    exit;
 }
+
+// 301-Weiterleitungen prüfen, bevor 404 ausgeliefert wird
+if ($requestedSlug !== '' && $pdo instanceof PDO) {
+    try {
+        $normSlug = strtolower($requestedSlug);
+        $rStmt = $pdo->prepare("SELECT id, target_url, status_code FROM redirects WHERE source_slug = ? LIMIT 1");
+        $rStmt->execute([$normSlug]);
+        $redir = $rStmt->fetch(PDO::FETCH_ASSOC);
+        if ($redir && !empty($redir['target_url'])) {
+            require_once __DIR__ . '/includes/helpers.php';
+            $safeTarget = sanitize_url((string)$redir['target_url'], '/');
+            $code = ((int)($redir['status_code'] ?? 301) === 302) ? 302 : 301;
+            $pdo->prepare("UPDATE redirects SET hits = hits + 1 WHERE id = ?")->execute([(int)$redir['id']]);
+            header('Location: ' . $safeTarget, true, $code);
+            exit;
+        }
+    } catch (\Throwable $e) {
+    }
+}
+
+renderCms404Page($pdo);

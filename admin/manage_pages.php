@@ -244,6 +244,50 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     exit;
 }
 
+// === AJAX HANDLER: 301-WEITERLEITUNG SPEICHERN / LÖSCHEN (POST) ===
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && in_array($_POST['action'], ['save_redirect', 'delete_redirect'], true)) {
+    header('Content-Type: application/json; charset=utf-8');
+    try {
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS redirects (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                source_slug VARCHAR(255) NOT NULL UNIQUE,
+                target_url VARCHAR(500) NOT NULL,
+                status_code SMALLINT NOT NULL DEFAULT 301,
+                hits INT UNSIGNED NOT NULL DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+
+        if ($_POST['action'] === 'delete_redirect') {
+            $pdo->prepare("DELETE FROM redirects WHERE id = ?")->execute([(int)($_POST['id'] ?? 0)]);
+            echo json_encode(['success' => true]);
+            exit;
+        }
+
+        $src = strtolower(trim((string)($_POST['source_slug'] ?? ''), "/ \t\n\r\0\x0B"));
+        $tgt = trim((string)($_POST['target_url'] ?? ''));
+        if ($src === '' || $tgt === '') {
+            echo json_encode(['success' => false, 'message' => 'Bitte alte URL und Ziel-URL angeben.']);
+            exit;
+        }
+        $safeTgt = sanitize_url($tgt, '');
+        if ($safeTgt === '') {
+            echo json_encode(['success' => false, 'message' => 'Ungültige Ziel-URL.']);
+            exit;
+        }
+        if (!preg_match('/^https?:\/\//i', $safeTgt) && $safeTgt[0] !== '/') {
+            $safeTgt = '/' . $safeTgt;
+        }
+        $stmt = $pdo->prepare("INSERT INTO redirects (source_slug, target_url, status_code) VALUES (?, ?, 301) ON DUPLICATE KEY UPDATE target_url = VALUES(target_url)");
+        $stmt->execute([$src, $safeTgt]);
+        echo json_encode(['success' => true]);
+    } catch (Throwable $e) {
+        echo json_encode(['success' => false, 'message' => 'Datenbankfehler bei Weiterleitungen.']);
+    }
+    exit;
+}
+
 // === AJAX HANDLER: WARTUNGSMODUS UMSCHALTEN (POST – synchronisiert Datei cache/maintenance.json + DB + Snapshots) ===
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'toggle_maintenance_mode') {
     header('Content-Type: application/json; charset=utf-8');
@@ -349,10 +393,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     exit;
 }
 
-// Sicherstellen, dass alle technischen Systemseiten (404, 403, 500, Wartung) existieren
+// Sicherstellen, dass alle technischen Systemseiten (404, 403, 500, Wartung, Coming Soon) existieren
 ensureCmsSystemPagesExist($pdo);
 $maintenance_active = isSiteMaintenanceModeActive($pdo);
 $system_page_defs   = getCmsSystemPageDefinitions();
+$all_redirects      = [];
+try {
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS redirects (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            source_slug VARCHAR(255) NOT NULL UNIQUE,
+            target_url VARCHAR(500) NOT NULL,
+            status_code SMALLINT NOT NULL DEFAULT 301,
+            hits INT UNSIGNED NOT NULL DEFAULT 0,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    ");
+    $all_redirects = $pdo->query("SELECT * FROM redirects ORDER BY id DESC")->fetchAll(PDO::FETCH_ASSOC);
+} catch (Throwable $e) {
+}
 
 // Alle Seiten laden und sauber in Inhaltsseiten vs. technische Systemseiten aufteilen
 $all_pages_raw = $pdo->query("SELECT * FROM pages ORDER BY title ASC")->fetchAll(PDO::FETCH_ASSOC);
@@ -545,12 +604,76 @@ include 'includes/admin_header.php';
                         </table>
                     </div>
                 <?php endif; ?>
+
+                <!-- 301-WEITERLEITUNGEN -->
+                <div style="margin-top: 24px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,0.08);">
+                    <strong style="font-size: 0.94rem; color: var(--gold); display: block; margin-bottom: 4px;">301-Weiterleitungen (<?php echo count($all_redirects); ?>)</strong>
+                    <p class="td-muted" style="margin: 0 0 14px; font-size: 0.82rem;">Leitet alte oder umbenannte URLs dauerhaft (HTTP 301) an ein neues Ziel weiter, damit keine Links oder Google-Rankings verloren gehen.</p>
+
+                    <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px;">
+                        <input type="text" id="newRedirSource" class="admin-input" style="flex:1;min-width:180px;" placeholder="Alte URL (z. B. alte-projekte)">
+                        <input type="text" id="newRedirTarget" class="admin-input" style="flex:1;min-width:220px;" placeholder="Neues Ziel (z. B. /screening-room)">
+                        <button type="button" class="admin-btn admin-btn-small" onclick="saveNewRedirect()">+ Weiterleitung anlegen</button>
+                    </div>
+
+                    <?php if (count($all_redirects) > 0): ?>
+                        <div class="table-responsive">
+                            <table class="admin-table">
+                                <thead>
+                                    <tr>
+                                        <th>Alte URL</th>
+                                        <th>Ziel-URL</th>
+                                        <th>Aufrufe</th>
+                                        <th class="td-right">Aktion</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($all_redirects as $rd): ?>
+                                        <tr>
+                                            <td class="td-bold">/<?php echo htmlspecialchars((string)$rd['source_slug'], ENT_QUOTES, 'UTF-8'); ?></td>
+                                            <td class="td-muted"><?php echo htmlspecialchars((string)$rd['target_url'], ENT_QUOTES, 'UTF-8'); ?></td>
+                                            <td class="td-muted"><?php echo (int)$rd['hits']; ?></td>
+                                            <td class="td-right">
+                                                <button type="button" class="admin-btn-delete admin-btn-small" onclick="deleteRedirectRow(<?php echo (int)$rd['id']; ?>)">Entfernen</button>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    <?php endif; ?>
+                </div>
             </div>
         </details>
     </div>
 </div>
 
 <script>
+async function saveNewRedirect() {
+    const src = document.getElementById('newRedirSource')?.value || '';
+    const tgt = document.getElementById('newRedirTarget')?.value || '';
+    const fd = new FormData();
+    fd.append('action', 'save_redirect');
+    fd.append('source_slug', src);
+    fd.append('target_url', tgt);
+    const resp = await fetch('manage_pages.php', { method: 'POST', body: fd });
+    const data = await resp.json();
+    if (data && data.success) {
+        window.location.reload();
+    } else if (window.FilmrauschGuard?.showNotice) {
+        window.FilmrauschGuard.showNotice({ title: 'Hinweis', message: data?.message || 'Fehler beim Speichern.', buttonLabel: 'OK' });
+    }
+}
+
+async function deleteRedirectRow(id) {
+    const fd = new FormData();
+    fd.append('action', 'delete_redirect');
+    fd.append('id', String(id));
+    const resp = await fetch('manage_pages.php', { method: 'POST', body: fd });
+    const data = await resp.json();
+    if (data && data.success) window.location.reload();
+}
+
 async function toggleSiteMaintenanceMode() {
     const btn = document.getElementById('maintenanceToggleBtn');
     const badge = document.getElementById('maintenanceHeaderBadge');

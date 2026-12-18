@@ -272,7 +272,11 @@ include 'includes/admin_header.php';
                 <p class="td-muted" style="margin: 4px 0 0; font-size: 0.85rem;">Live-Zustand aller kritischen Dienste deiner Website.</p>
             </div>
             <div class="table-action-group">
-                <button type="button" class="admin-btn-outline admin-btn-small" id="btnRefreshSnaps" onclick="dashRefreshSnapshots()">Snapshots jetzt aktualisieren</button>
+                <button type="button" class="admin-btn-outline admin-btn-small" id="btnRefreshSnaps" onclick="dashRefreshSnapshots()">Snapshots aktualisieren</button>
+                <form method="POST" action="backup_db.php" style="display:inline;margin:0;">
+                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($admin_csrf_token ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                    <button type="submit" class="admin-btn-outline admin-btn-small" title="Vollständige Datenbank-Sicherung als .sql herunterladen">SQL-Backup</button>
+                </form>
                 <a href="../health.php" target="_blank" rel="noopener noreferrer" class="admin-btn-outline admin-btn-small">↗ Health-JSON</a>
             </div>
         </div>
