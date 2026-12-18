@@ -100,14 +100,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['dash_action'])) {
     }
 
     if ($act === 'save_alerts') {
-        $email   = trim((string)($_POST['email'] ?? ''));
-        $enabled = !empty($_POST['enabled']);
+        $email     = trim((string)($_POST['email'] ?? ''));
+        $fromEmail = trim((string)($_POST['from_email'] ?? ''));
+        $smtpHost  = trim((string)($_POST['smtp_host'] ?? ''));
+        $smtpPort  = (int)($_POST['smtp_port'] ?? 587);
+        $smtpUser  = trim((string)($_POST['smtp_user'] ?? ''));
+        $smtpPass  = (string)($_POST['smtp_pass'] ?? '');
+        $enabled   = !empty($_POST['enabled']);
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            echo json_encode(['success' => false, 'message' => 'Bitte eine gültige E-Mail-Adresse eingeben.']);
+            echo json_encode(['success' => false, 'message' => 'Bitte eine gültige Empfänger-E-Mail eingeben.']);
             exit;
         }
-        $ok = frSaveAlertsConfig(['email' => $email, 'enabled' => $enabled, 'cooldown_sec' => 1800]);
-        echo json_encode(['success' => $ok, 'message' => $ok ? 'Einstellungen gespeichert.' : 'Konnte nicht gespeichert werden.']);
+        if ($fromEmail !== '' && !filter_var($fromEmail, FILTER_VALIDATE_EMAIL)) {
+            echo json_encode(['success' => false, 'message' => 'Bitte eine gültige Absender-E-Mail eingeben.']);
+            exit;
+        }
+        $ok = frSaveAlertsConfig([
+            'email'        => $email,
+            'from_email'   => $fromEmail !== '' ? $fromEmail : $email,
+            'smtp_host'    => $smtpHost,
+            'smtp_port'    => $smtpPort,
+            'smtp_user'    => $smtpUser,
+            'smtp_pass'    => $smtpPass,
+            'enabled'      => $enabled,
+            'cooldown_sec' => 1800,
+        ]);
+        echo json_encode(['success' => $ok, 'message' => $ok ? 'E-Mail- & SMTP-Einstellungen gespeichert.' : 'Konnte nicht gespeichert werden.']);
         exit;
     }
 
@@ -115,14 +133,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['dash_action'])) {
         $res = frSendServiceAlert(
             'test_alert',
             'Test-Benachrichtigung erfolgreich ausgelöst',
-            'Diese Test-E-Mail bestätigt, dass der Filmrausch-Störungsmonitor E-Mails über deinen KonsoleH-Server versenden kann.',
+            'Diese Test-E-Mail bestätigt, dass der Filmrausch-Störungsmonitor E-Mails zuverlässig versenden kann.',
             true
         );
+        $viaLabel = (($res['via'] ?? '') === 'smtp') ? 'per SMTP' : 'per Server-mail()';
         echo json_encode([
             'success' => !empty($res['sent']),
             'message' => !empty($res['sent'])
-                ? 'Test-E-Mail wurde an ' . frGetAlertsConfig()['email'] . ' versendet.'
-                : 'E-Mail konnte nicht versendet werden (Grund: ' . ($res['reason'] ?? 'unbekannt') . '). Hinweis: Lokal auf Windows ist oft kein Mailserver aktiv – auf KonsoleH funktioniert der Versand direkt.',
+                ? 'Test-E-Mail wurde ' . $viaLabel . ' an ' . frGetAlertsConfig()['email'] . ' versendet.'
+                : 'Versand fehlgeschlagen: ' . (!empty($res['detail']) ? $res['detail'] : ($res['reason'] ?? 'unbekannt')),
         ]);
         exit;
     }
@@ -418,12 +437,39 @@ include 'includes/admin_header.php';
         <h2 style="font-size: 1.15rem; color: var(--gold); margin: 0 0 6px;">Störungs-Benachrichtigungen (E-Mail)</h2>
         <p class="td-muted" style="margin: 0 0 18px; font-size: 0.85rem;">Automatische E-Mail bei unerwarteten Ausfällen (Datenbank, Google-Forms-Relay oder Medien-Speicher) mit 30-Minuten-Cooldown.</p>
 
-        <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-bottom: 14px;">
-            <div style="flex: 1; min-width: 240px;">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px;">
+            <div>
                 <label class="admin-label" for="dashAlertEmail">Empfänger-E-Mail</label>
                 <input type="email" id="dashAlertEmail" class="admin-input" value="<?php echo htmlspecialchars((string)$alertsCfg['email'], ENT_QUOTES, 'UTF-8'); ?>">
             </div>
-            <label class="admin-toggle-label" style="margin-bottom: 8px;">
+            <div>
+                <label class="admin-label" for="dashAlertFromEmail">Absender-E-Mail</label>
+                <input type="email" id="dashAlertFromEmail" class="admin-input" value="<?php echo htmlspecialchars((string)$alertsCfg['from_email'], ENT_QUOTES, 'UTF-8'); ?>" placeholder="z. B. anfrage@filmrausch-production.com">
+            </div>
+            <div>
+                <label class="admin-label" for="dashSmtpHost">SMTP-Server (empfohlen)</label>
+                <input type="text" id="dashSmtpHost" class="admin-input" value="<?php echo htmlspecialchars((string)$alertsCfg['smtp_host'], ENT_QUOTES, 'UTF-8'); ?>" placeholder="z. B. mail.your-server.de">
+            </div>
+            <div>
+                <label class="admin-label" for="dashSmtpPort">SMTP-Port</label>
+                <select id="dashSmtpPort" class="admin-input">
+                    <option value="587" <?php echo ((int)$alertsCfg['smtp_port'] === 587) ? 'selected' : ''; ?>>587 (STARTTLS)</option>
+                    <option value="465" <?php echo ((int)$alertsCfg['smtp_port'] === 465) ? 'selected' : ''; ?>>465 (SSL/TLS)</option>
+                    <option value="25" <?php echo ((int)$alertsCfg['smtp_port'] === 25) ? 'selected' : ''; ?>>25 (Standard)</option>
+                </select>
+            </div>
+            <div>
+                <label class="admin-label" for="dashSmtpUser">SMTP-Benutzername</label>
+                <input type="text" id="dashSmtpUser" class="admin-input" autocomplete="off" value="<?php echo htmlspecialchars((string)$alertsCfg['smtp_user'], ENT_QUOTES, 'UTF-8'); ?>" placeholder="meist die Absender-E-Mail">
+            </div>
+            <div>
+                <label class="admin-label" for="dashSmtpPass">SMTP-Passwort</label>
+                <input type="password" id="dashSmtpPass" class="admin-input" autocomplete="new-password" value="" placeholder="<?php echo !empty($alertsCfg['smtp_pass']) ? 'Gespeichert (leer lassen zum Beibehalten)' : 'Passwort des Postfachs'; ?>">
+            </div>
+        </div>
+
+        <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 14px;">
+            <label class="admin-toggle-label">
                 <input type="checkbox" id="dashAlertEnabled" class="admin-toggle-checkbox" <?php echo !empty($alertsCfg['enabled']) ? 'checked' : ''; ?>>
                 Benachrichtigungen aktiv
             </label>
@@ -543,10 +589,22 @@ function dashCopyPreviewLink() {
 
 async function dashSaveAlerts() {
     const fb = document.getElementById('dashAlertFeedback');
-    const email = document.getElementById('dashAlertEmail')?.value || '';
-    const enabled = document.getElementById('dashAlertEnabled')?.checked ? '1' : '';
-    const data = await dashPost({ dash_action: 'save_alerts', email, enabled });
+    const data = await dashPost({
+        dash_action: 'save_alerts',
+        email: document.getElementById('dashAlertEmail')?.value || '',
+        from_email: document.getElementById('dashAlertFromEmail')?.value || '',
+        smtp_host: document.getElementById('dashSmtpHost')?.value || '',
+        smtp_port: document.getElementById('dashSmtpPort')?.value || '587',
+        smtp_user: document.getElementById('dashSmtpUser')?.value || '',
+        smtp_pass: document.getElementById('dashSmtpPass')?.value || '',
+        enabled: document.getElementById('dashAlertEnabled')?.checked ? '1' : ''
+    });
     if (fb) fb.textContent = data?.message || '';
+    const passEl = document.getElementById('dashSmtpPass');
+    if (data?.success && passEl && passEl.value !== '') {
+        passEl.value = '';
+        passEl.placeholder = 'Gespeichert (leer lassen zum Beibehalten)';
+    }
 }
 
 async function dashSendTestAlert() {
