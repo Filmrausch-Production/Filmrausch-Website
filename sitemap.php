@@ -22,10 +22,10 @@ $legalSlugs = ['impressum', 'datenschutz', 'agb'];
 if ($pdo instanceof PDO) {
     try {
         $stmt = $pdo->query("
-            SELECT slug, is_homepage, settings_json, updated_at, created_at
+            SELECT slug, settings_json, updated_at, created_at
             FROM pages
-            WHERE status = 'published'
-            ORDER BY is_homepage DESC, id ASC
+            WHERE is_visible = 1
+            ORDER BY (slug = 'home') DESC, id ASC
         ");
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
             $settings = [];
@@ -42,7 +42,7 @@ if ($pdo instanceof PDO) {
             }
 
             $slug   = trim((string)($row['slug'] ?? ''), '/');
-            $isHome = !empty($row['is_homepage']) || $slug === 'home';
+            $isHome = ($slug === 'home' || $slug === '' || $slug === 'index');
             $loc    = $isHome ? ($origin . '/') : ($origin . '/' . rawurlencode($slug));
 
             $rawDate = (string)($row['updated_at'] ?? $row['created_at'] ?? '');
