@@ -1,6 +1,8 @@
 User-agent: *
 Disallow: /admin/
 Disallow: /includes/
+Disallow: /cache/
+Disallow: /dit_backend/
 Disallow: /contact_submit.php
 
 Sitemap: https://www.filmrausch-production.com/sitemap.xml

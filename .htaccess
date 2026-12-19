@@ -6,8 +6,9 @@ Options -Indexes
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
-    # Kanonische 301-Weiterleitung auf https://www.filmrausch-production.com (jeweils 1 Hop, localhost ausgenommen)
+    # Kanonische 301-Weiterleitung auf https://www.filmrausch-production.com (jeweils 1 Hop, localhost & dit-Subdomain ausgenommen)
     RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:\d+)?$ [NC]
+    RewriteCond %{HTTP_HOST} !^dit\.filmrausch-production\.com$ [NC]
     RewriteCond %{HTTPS} !=on
     RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
     RewriteRule ^ https://www.filmrausch-production.com%{REQUEST_URI} [R=301,L]
@@ -15,9 +16,14 @@ Options -Indexes
     RewriteCond %{HTTP_HOST} ^filmrausch-production\.com$ [NC]
     RewriteRule ^ https://www.filmrausch-production.com%{REQUEST_URI} [R=301,L]
 
-    # Versteckte Dateien (.git, .env, .htaccess) sowie interne PHP-Include-Ordner schützen
+    # Subdomain-Verzeichnis dit_backend niemals über www.filmrausch-production.com ausliefern
+    RewriteCond %{HTTP_HOST} !^dit\.filmrausch-production\.com$ [NC]
+    RewriteRule ^dit_backend(/|$) - [F,L,NC]
+
+    # Versteckte Dateien (.git, .env, .htaccess), Cache, interne PHP-Include-Ordner & sensible Dateitypen schützen
     RewriteRule (^|/)\. - [F,L]
-    RewriteRule ^(includes|admin/includes)/ - [F,L]
+    RewriteRule ^(includes|admin/includes|cache)/ - [F,L,NC]
+    RewriteRule \.(sql|bak|ini|log|sh|ps1)$ - [F,L,NC]
 
     # Dynamische XML-Sitemap unter /sitemap.xml ausliefern
     RewriteRule ^sitemap\.xml$ sitemap.php [L]

@@ -11,3 +11,4 @@ uploads/media/*
 cache/*
 !cache/.gitkeep
 !cache/.htaccess
+dit_backend/
