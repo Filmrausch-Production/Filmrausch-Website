@@ -6,7 +6,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Filmrausch CMS | Backend</title>
-    <link rel="icon" href="../assets/img/system/Filmrausch Icon Rund.svg" type="image/svg+xml">
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/png" sizes="96x96" href="../assets/img/system/favicon-96x96.png">
     <link rel="stylesheet" href="<?php echo htmlspecialchars(asset_url('assets/css/fonts.css', '../'), ENT_QUOTES, 'UTF-8'); ?>">
     <link rel="stylesheet" href="<?php echo htmlspecialchars(asset_url('assets/css/variables.css', '../'), ENT_QUOTES, 'UTF-8'); ?>">
     <link rel="stylesheet" href="<?php echo htmlspecialchars(asset_url('assets/css/admin.css', '../'), ENT_QUOTES, 'UTF-8'); ?>">

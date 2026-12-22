@@ -117,8 +117,12 @@ if (!empty($_COOKIE['FR_ADMIN_SESS'])) {
         <meta name="twitter:image" content="<?php echo htmlspecialchars($ogImageUrl, ENT_QUOTES, 'UTF-8'); ?>">
     <?php endif; ?>
 
-    <!-- Favicon -->
-    <link rel="icon" href="<?php echo $base_path; ?>assets/img/system/Filmrausch Icon Rund.svg" type="image/svg+xml">
+    <!-- Favicons (Google Search, Browser & Apple Touch – 48/96/192 px PNG + /favicon.ico) -->
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/png" sizes="48x48" href="<?php echo htmlspecialchars($base_path . 'assets/img/system/favicon-48x48.png', ENT_QUOTES, 'UTF-8'); ?>">
+    <link rel="icon" type="image/png" sizes="96x96" href="<?php echo htmlspecialchars($base_path . 'assets/img/system/favicon-96x96.png', ENT_QUOTES, 'UTF-8'); ?>">
+    <link rel="icon" type="image/png" sizes="192x192" href="<?php echo htmlspecialchars($base_path . 'assets/img/system/favicon-192x192.png', ENT_QUOTES, 'UTF-8'); ?>">
+    <link rel="apple-touch-icon" sizes="180x180" href="<?php echo htmlspecialchars($base_path . 'assets/img/system/apple-touch-icon.png', ENT_QUOTES, 'UTF-8'); ?>">
 
     <!-- Lokale Schriftarten (DSGVO-konform, kein externer Google-Abruf) -->
     <link rel="stylesheet" href="<?php echo htmlspecialchars(asset_url('assets/css/fonts.css', $base_path), ENT_QUOTES, 'UTF-8'); ?>">
@@ -133,7 +137,7 @@ if (!empty($_COOKIE['FR_ADMIN_SESS'])) {
             '@type'       => ['Organization', 'LocalBusiness'],
             'name'        => 'Filmrausch Production',
             'url'         => $siteOrigin . '/',
-            'logo'        => $siteOrigin . '/assets/img/system/Filmrausch%20Icon%20Gold%20Transparent.svg',
+            'logo'        => $siteOrigin . '/assets/img/system/favicon-192x192.png',
             'email'       => 'anfrage@filmrausch-production.com',
             'description' => $metaDescription,
             'address'     => [
