@@ -1,6 +1,6 @@
 <?php
 // includes/components/navbar.php – Dynamische, mehrstufige CMS-Navigationsleiste (inkl. Unter- & Unter-Unterpunkte)
-$nav_base = (strpos(str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? ''), '/admin/') !== false) ? '../' : '';
+$nav_base = (strpos(str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? ''), '/admin/') !== false) ? '../' : '/';
 
 /** @var PDO|null $pdo */
 $navPdo = (isset($pdo) && $pdo instanceof PDO)

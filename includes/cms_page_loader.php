@@ -298,7 +298,7 @@ function findCmsPageBySlug(PDO $pdo, string $rawSlug): ?array
         return $page;
     }
 
-    // Bei verschachtelten URLs (parent/child): letztes Segment als Slug auflösen
+    // Bei verschachtelten URLs (parent/child): nur auflösen, wenn die gesamte Eltern-Hierarchie (parent_id) exakt passt
     if (strpos($cleanPath, '/') !== false) {
         $segments = array_values(array_filter(explode('/', $cleanPath), 'strlen'));
         $leafSlug = end($segments);
@@ -306,7 +306,26 @@ function findCmsPageBySlug(PDO $pdo, string $rawSlug): ?array
             $stmt->execute([$leafSlug]);
             $leafPage = $stmt->fetch(PDO::FETCH_ASSOC);
             if ($leafPage) {
-                return $leafPage;
+                // Reale Slug-Kette über parent_id bis zur Wurzel nachbauen
+                $chain   = [trim((string)$leafPage['slug'], '/')];
+                $visited = [(int)$leafPage['id'] => true];
+                $curPid  = !empty($leafPage['parent_id']) ? (int)$leafPage['parent_id'] : 0;
+                $pStmt   = $pdo->prepare('SELECT id, slug, parent_id FROM pages WHERE id = ? LIMIT 1');
+
+                while ($curPid > 0 && !isset($visited[$curPid]) && count($visited) < 20) {
+                    $visited[$curPid] = true;
+                    $pStmt->execute([$curPid]);
+                    $pRow = $pStmt->fetch(PDO::FETCH_ASSOC);
+                    if (!$pRow) {
+                        break;
+                    }
+                    array_unshift($chain, trim((string)$pRow['slug'], '/'));
+                    $curPid = !empty($pRow['parent_id']) ? (int)$pRow['parent_id'] : 0;
+                }
+
+                if (implode('/', $chain) === implode('/', $segments)) {
+                    return $leafPage;
+                }
             }
         }
     }
